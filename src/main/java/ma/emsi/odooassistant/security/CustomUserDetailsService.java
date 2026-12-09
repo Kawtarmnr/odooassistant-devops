@@ -6,21 +6,21 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import ma.emsi.odooassistant.model.AppUser;
-import ma.emsi.odooassistant.repository.AppUserRepository;
+import ma.emsi.odooassistant.entity.UserEntity;
+import ma.emsi.odooassistant.repository.UserRepository;
 
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-    private final AppUserRepository repo;
+    private final UserRepository repo;
 
-    public CustomUserDetailsService(AppUserRepository repo) {
+    public CustomUserDetailsService(UserRepository repo) {
         this.repo = repo;
     }
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        AppUser u = repo.findByEmail(email)
+        UserEntity u = repo.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
         return User.withUsername(u.getEmail())
                 .password(u.getMotDePasseHash())

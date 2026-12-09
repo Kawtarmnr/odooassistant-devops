@@ -81,6 +81,24 @@
   .err { color:#c0392b; } .ok { color:#059669; }
   .secu { display:flex; align-items:center; gap:10px; color:#cfe0ff; font-size:15px; }
 
+  /* ---------- Modale mot de passe oublié ---------- */
+  .overlay { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center;
+             padding:20px; background:rgba(5,13,46,.72); backdrop-filter:blur(4px); }
+  .overlay.actif { display:flex; }
+  .modale { width:100%; max-width:430px; background:#f8faff; color:#0f1d4d; border-radius:28px;
+            padding:30px 32px; box-shadow:0 20px 60px rgba(0,0,0,.55); text-align:center; }
+  .modale h3 { margin:0 0 8px; font-size:24px; }
+  .modale p.aide { margin:0 0 20px; color:#26346b; font-size:15px; line-height:1.4; }
+  .modale p.aide b { color:#1d4ed8; }
+  .modale .champ { margin-bottom:14px; }
+  .modale .champ input { padding:0 18px; }
+  .modale .msg { min-height:18px; margin:2px 0 12px; font-size:14px; }
+  .modale .actions { display:flex; gap:12px; }
+  .modale .actions button { flex:1; width:auto; height:52px; border-radius:16px;
+                            font-size:16px; font-weight:600; cursor:pointer; }
+  .btn-annuler { border:1.5px solid #d4dcf2; background:#fff; color:#0f1d4d; }
+  .btn-annuler:hover { background:#eef2fc; }
+
   @media (max-width: 960px) {
     body { grid-template-columns:1fr; padding:24px 5vw; }
     .gauche { display:none; }
@@ -165,6 +183,31 @@
   </div>
 </section>
 
+<!-- ============ MODALE MOT DE PASSE OUBLIÉ ============ -->
+<div class="overlay" id="modaleMdp">
+  <div class="modale">
+    <div id="etapeSaisie">
+      <h3>Mot de passe oublié</h3>
+      <p class="aide">Définissez un nouveau mot de passe pour<br><b id="emailCible"></b></p>
+      <div class="champ"><input id="nouveauMdp" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password"></div>
+      <div class="champ"><input id="confirmerMdp" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password"></div>
+      <div class="msg" id="modaleMsg"></div>
+      <div class="actions">
+        <button type="button" class="btn-annuler" id="annulerMdp">Annuler</button>
+        <button type="button" class="btn" id="validerMdp">Modifier</button>
+      </div>
+    </div>
+    <div id="etapeConfirm" style="display:none">
+      <h3>Confirmation</h3>
+      <p class="aide">Êtes-vous sûr de vouloir modifier votre mot de passe ?</p>
+      <div class="actions">
+        <button type="button" class="btn-annuler" id="nonMdp">Non, revenir</button>
+        <button type="button" class="btn" id="ouiMdp">Oui, modifier</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
   const $ = id => document.getElementById(id);
   let inscription = false;
@@ -173,7 +216,70 @@
   try { if (localStorage.getItem("token")) location.href = "/chat.html"; } catch (e) {}
 
   $("oeil").onclick = () => { $("mdp").type = $("mdp").type === "password" ? "text" : "password"; };
-  $("lienOublie").onclick = () => afficher("Fonction non disponible dans cette version.", false);
+  // Mot de passe oublié — modale (version simple, sans email ni token)
+  let emailReset = "";
+  function modaleMsg(texte) {
+    $("modaleMsg").textContent = texte;
+    $("modaleMsg").className = texte ? "msg err" : "msg";
+  }
+  function ouvrirModale() {
+    $("nouveauMdp").value = "";
+    $("confirmerMdp").value = "";
+    $("emailCible").textContent = emailReset;
+    modaleMsg("");
+    $("etapeSaisie").style.display = "block";
+    $("etapeConfirm").style.display = "none";
+    $("modaleMdp").classList.add("actif");
+    $("nouveauMdp").focus();
+  }
+  function fermerModale() { $("modaleMdp").classList.remove("actif"); }
+
+  $("lienOublie").onclick = () => {
+    const email = $("email").value.trim();
+    if (!email) return afficher("Saisissez d'abord votre adresse e-mail.", false);
+    emailReset = email;
+    afficher("", true);
+    ouvrirModale();
+  };
+
+  $("modaleMdp").onclick = (e) => { if (e.target === $("modaleMdp")) fermerModale(); };
+  $("annulerMdp").onclick = fermerModale;
+
+  $("validerMdp").onclick = () => {
+    const mdp = $("nouveauMdp").value;
+    const confirmation = $("confirmerMdp").value;
+    if (mdp.length < 8) return modaleMsg("Le mot de passe doit contenir au moins 8 caractères.");
+    if (mdp !== confirmation) return modaleMsg("Les deux mots de passe ne correspondent pas.");
+    modaleMsg("");
+    $("etapeSaisie").style.display = "none";
+    $("etapeConfirm").style.display = "block";
+  };
+
+  $("nonMdp").onclick = () => {
+    $("etapeConfirm").style.display = "none";
+    $("etapeSaisie").style.display = "block";
+    $("nouveauMdp").focus();
+  };
+
+  $("ouiMdp").onclick = async () => {
+    const nouveauMotDePasse = $("nouveauMdp").value;
+    $("ouiMdp").disabled = true;
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ email: emailReset, nouveauMotDePasse })
+      });
+      fermerModale();
+      if (res.ok) afficher("Mot de passe modifié, connectez-vous.", true);
+      else if (res.status === 404) afficher("Aucun compte associé à cet e-mail.", false);
+      else afficher("Mot de passe invalide (8 caractères minimum).", false);
+    } catch (err) {
+      fermerModale();
+      afficher("Serveur injoignable", false);
+    } finally {
+      $("ouiMdp").disabled = false;
+    }
+  };
 
   $("switch").onclick = () => {
     inscription = !inscription;
