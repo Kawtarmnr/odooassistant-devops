@@ -16,7 +16,7 @@ Encadrant : M. Hassan Boulachhoub (EMSI)
 ## Principe
 
 Application web à 6 écrans (Connexion, Tableau de bord, Rapports de vente, CRM, Produits/Stock,
-Radar de santé).
+Radar de santé, Administration).
 Chaque écran interroge l'API **JSON-2 d'Odoo 19 en lecture seule** via des fonctions prédéfinies.
 Les résultats s'affichent sous forme de tableaux et de graphiques.
 
@@ -39,6 +39,29 @@ Garanties :
 | CRM | `crm.html` | Pipeline par étape, opportunités, **clients à risque** |
 | Produits / Stock | `products.html` | Recherche par nom/référence, stock disponible, **stock faible** |
 | Radar de santé | `radar.html` | Score global, 4 axes (CRM, livraisons, clients, stock), alertes |
+| Administration | `admin.html` | Gestion des rôles et liaison des commerciaux à Odoo (ADMIN uniquement) |
+
+## Rôles et droits
+
+Les utilisateurs disposent de trois rôles :
+
+- `ADMIN` : accès complet, gestion des utilisateurs, rôles et liens Odoo.
+- `DIRECTION` : lecture de tous les rapports, alertes, comparaisons et données CRM.
+- `COMMERCIAL` : accès aux données qui lui sont attribuées dans Odoo.
+
+| Fonctionnalité | ADMIN | DIRECTION | COMMERCIAL |
+|---|:---:|:---:|:---:|
+| Tableau de bord | Oui | Oui | Oui, données propres |
+| Ventes, commandes, produits | Oui | Oui | Oui, données propres |
+| CRM et opportunités | Oui | Oui | Oui, données propres |
+| Clients à risque et comparaisons | Oui | Oui | Oui, données propres |
+| Classements vendeurs / équipes | Oui | Oui | Non |
+| Radar et alertes | Oui | Oui | Non |
+| Gestion des utilisateurs | Oui | Non | Non |
+
+Le filtre `user_id = odooUserId` est imposé côté serveur pour les commerciaux sur les
+commandes et opportunités Odoo. Un commercial sans lien Odoo reçoit des résultats vides avec
+un message explicite.
 
 ## Technologies
 
@@ -88,6 +111,10 @@ alerts.late.threshold=${ALERTS_LATE_THRESHOLD:1}
 alerts.retention-days=${ALERTS_RETENTION_DAYS:30}
 alerts.evaluation-interval-ms=${ALERTS_INTERVAL_MS:3600000}
 alerts.initial-delay-ms=${ALERTS_INITIAL_DELAY_MS:20000}
+
+# Premier administrateur (les deux valeurs sont nécessaires)
+app.bootstrap-admin.email=${APP_BOOTSTRAP_ADMIN_EMAIL:}
+app.bootstrap-admin.password=${APP_BOOTSTRAP_ADMIN_PASSWORD:}
 ```
 
 Exemple (PowerShell) avant de lancer :
@@ -97,7 +124,13 @@ $env:DB_USERNAME="root"
 $env:DB_PASSWORD="votre_mot_de_passe"
 $env:JWT_SECRET="votre_cle_base64_secrete"
 $env:ODOO_API_KEY="votre_cle_api_odoo"
+$env:APP_BOOTSTRAP_ADMIN_EMAIL="admin@example.com"
+$env:APP_BOOTSTRAP_ADMIN_PASSWORD="mot_de_passe_initial_fort"
 ```
+
+Le premier administrateur est créé au démarrage uniquement si aucun utilisateur `ADMIN`
+n'existe déjà. Les variables sont facultatives ; ne jamais inscrire les valeurs réelles dans
+le dépôt.
 
 ## API (lecture seule, protégée par JWT)
 
@@ -135,6 +168,14 @@ Alertes (protégées par JWT) :
 | GET | `/api/alerts/unread-count` | — |
 | POST | `/api/alerts/{id}/ack` | `id` |
 | POST | `/api/alerts/evaluate` | — |
+
+Administration (ADMIN uniquement) :
+
+| Méthode | URL | Paramètres |
+|---|---|---|
+| GET | `/api/admin/users` | — |
+| PUT | `/api/admin/users/{id}/role` | `{ "role": "ADMIN\|DIRECTION\|COMMERCIAL" }` |
+| PUT | `/api/admin/users/{id}/odoo-user` | `{ "odooUserId": 123 }` |
 
 Comptes (existants) : `POST /api/auth/register`, `POST /api/auth/login`,
 `GET /api/account`, `PUT /api/account/profile`, `PUT /api/account/password`.
@@ -179,7 +220,9 @@ acquittée. L'évaluation peut aussi être déclenchée manuellement via `POST /
 ```
 
 Tests : `OdooJson2ClientTest` (client HTTP + mapping d'erreurs), `OdooQueryServiceImplTest`
-(validation et mapping des rapports), `OdooassistantApplicationTests` (contexte).
+(validation, mapping des rapports et filtrage commercial), `AlertServiceImplTest`,
+`UserServiceImplTest`, `JwtServiceTest`, `RoleAccessTest`, `AdminUserServiceImplTest`,
+`BootstrapAdminRunnerTest` et `OdooassistantApplicationTests` (contexte).
 
 ## Structure du projet
 
