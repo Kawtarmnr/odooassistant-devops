@@ -18,21 +18,28 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 
 import ma.emsi.odooassistant.dto.report.ReportResponse;
+import ma.emsi.odooassistant.entity.Role;
 import ma.emsi.odooassistant.odoo.OdooJson2Client;
 import ma.emsi.odooassistant.odoo.exception.OdooModelNotFoundException;
+import ma.emsi.odooassistant.security.CurrentUser;
+import ma.emsi.odooassistant.security.CurrentUserProvider;
 
 class OdooQueryServiceImplTest {
 
     private OdooJson2Client client;
+    private CurrentUserProvider currentUserProvider;
     private OdooQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
         client = mock(OdooJson2Client.class);
-        service = new OdooQueryServiceImpl(client);
+        currentUserProvider = mock(CurrentUserProvider.class);
+        when(currentUserProvider.current()).thenReturn(new CurrentUser(1L, Role.DIRECTION, null));
+        service = new OdooQueryServiceImpl(client, currentUserProvider);
     }
 
     private void assertBadRequest(Executable action) {
@@ -92,6 +99,62 @@ class OdooQueryServiceImplTest {
         assertEquals(1000.0, row.get("amount_total"));
         assertNotNull(response.chart());
         assertEquals(1, response.chart().series().get(0).data().size());
+    }
+
+    @Test
+    void commercialSalesReportAddsOwnOdooUserFilter() {
+        when(currentUserProvider.current()).thenReturn(new CurrentUser(1L, Role.COMMERCIAL, 17L));
+        when(client.modelExists("sale.order")).thenReturn(true);
+        when(client.call(eq("sale.order"), eq("read_group"), any())).thenReturn(List.of());
+
+        service.salesReport("month", null, null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        org.mockito.Mockito.verify(client).call(eq("sale.order"), eq("read_group"), captor.capture());
+        List<?> domain = (List<?>) captor.getValue().get("domain");
+        assertTrue(domain.contains(List.of("user_id", "=", 17L)));
+    }
+
+    @Test
+    void directionSalesReportDoesNotAddUserFilter() {
+        when(client.modelExists("sale.order")).thenReturn(true);
+        when(client.call(eq("sale.order"), eq("read_group"), any())).thenReturn(List.of());
+
+        service.salesReport("month", null, null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        org.mockito.Mockito.verify(client).call(eq("sale.order"), eq("read_group"), captor.capture());
+        List<?> domain = (List<?>) captor.getValue().get("domain");
+        assertTrue(domain.stream().noneMatch(item -> item instanceof List<?> list
+                && list.size() == 3 && "user_id".equals(list.get(0))));
+    }
+
+    @Test
+    void commercialWithoutOdooLinkGetsEmptyReportWithMessage() {
+        when(currentUserProvider.current()).thenReturn(new CurrentUser(1L, Role.COMMERCIAL, null));
+        when(client.modelExists("sale.order")).thenReturn(true);
+
+        ReportResponse response = service.salesReport("month", null, null);
+
+        assertTrue(response.title().contains("Compte Odoo non lie"));
+        assertTrue(response.rows().isEmpty());
+        org.mockito.Mockito.verify(client, org.mockito.Mockito.never())
+                .call(eq("sale.order"), eq("read_group"), any());
+    }
+
+    @Test
+    void commercialCannotReadAnotherCommercialOrder() {
+        when(currentUserProvider.current()).thenReturn(new CurrentUser(1L, Role.COMMERCIAL, 17L));
+        when(client.modelExists("sale.order.line")).thenReturn(true);
+        when(client.modelExists("sale.order")).thenReturn(true);
+        when(client.call(eq("sale.order"), eq("search_read"), any())).thenReturn(List.of());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.orderLines(42L));
+
+        assertEquals(404, ex.getStatusCode().value());
     }
 
     @Test

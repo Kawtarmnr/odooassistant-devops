@@ -23,6 +23,9 @@ import ma.emsi.odooassistant.dto.report.ReportColumn;
 import ma.emsi.odooassistant.dto.report.ReportResponse;
 import ma.emsi.odooassistant.odoo.OdooJson2Client;
 import ma.emsi.odooassistant.odoo.exception.OdooModelNotFoundException;
+import ma.emsi.odooassistant.entity.Role;
+import ma.emsi.odooassistant.security.CurrentUser;
+import ma.emsi.odooassistant.security.CurrentUserProvider;
 import ma.emsi.odooassistant.service.OdooQueryService;
 
 @Service
@@ -43,9 +46,12 @@ public class OdooQueryServiceImpl implements OdooQueryService {
     private static final String NO_VALUE = "Non affecte";
 
     private final OdooJson2Client odooJson2Client;
+    private final CurrentUserProvider currentUserProvider;
 
-    public OdooQueryServiceImpl(OdooJson2Client odooJson2Client) {
+    public OdooQueryServiceImpl(OdooJson2Client odooJson2Client,
+                                CurrentUserProvider currentUserProvider) {
         this.odooJson2Client = odooJson2Client;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Override
@@ -130,7 +136,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Tableau de bord - " + range.label(),
+                scopedTitle("Tableau de bord - " + range.label()),
                 List.of(new ReportColumn("metric", "Indicateur", "string"),
                         new ReportColumn("value", "Valeur", "number")),
                 rows,
@@ -169,7 +175,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
                 new ChartSeries("Commandes", counts)));
 
         return new ReportResponse(
-                "Rapport de ventes - " + range.label(),
+                scopedTitle("Rapport de ventes - " + range.label()),
                 List.of(new ReportColumn("period", "Periode", "string"),
                         new ReportColumn("order_count", "Commandes", "int"),
                         new ReportColumn("amount_total", "CA", "number")),
@@ -203,7 +209,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         rows = truncate(rows, limit);
 
         return new ReportResponse(
-                "Top produits - " + range.label(),
+                scopedTitle("Top produits - " + range.label()),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("product", "Produit", "string"),
                         new ReportColumn("qty", "Quantite", "number"),
@@ -234,7 +240,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         rows = truncate(rows, limit);
 
         return new ReportResponse(
-                "Top clients - " + range.label(),
+                scopedTitle("Top clients - " + range.label()),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("customer", "Client", "string"),
                         new ReportColumn("order_count", "Commandes", "int"),
@@ -254,7 +260,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         List<Map<String, Object>> rows = groupRows(groups, "user_id", "seller");
 
         return new ReportResponse(
-                "Ventes par commercial - " + range.label(),
+                scopedTitle("Ventes par commercial - " + range.label()),
                 List.of(new ReportColumn("seller", "Commercial", "string"),
                         new ReportColumn("order_count", "Commandes", "int"),
                         new ReportColumn("amount", "CA", "number")),
@@ -273,7 +279,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         List<Map<String, Object>> rows = groupRows(groups, "team_id", "team");
 
         return new ReportResponse(
-                "Ventes par equipe - " + range.label(),
+                scopedTitle("Ventes par equipe - " + range.label()),
                 List.of(new ReportColumn("team", "Equipe", "string"),
                         new ReportColumn("order_count", "Commandes", "int"),
                         new ReportColumn("amount", "CA", "number")),
@@ -304,7 +310,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Commandes - " + range.label(),
+                scopedTitle("Commandes - " + range.label()),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("name", "Commande", "string"),
                         new ReportColumn("date", "Date", "string"),
@@ -343,7 +349,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Commande " + orderName + " - lignes",
+                scopedTitle("Commande " + orderName + " - lignes"),
                 List.of(new ReportColumn("product", "Produit", "string"),
                         new ReportColumn("description", "Description", "string"),
                         new ReportColumn("qty", "Qte", "number"),
@@ -363,6 +369,10 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         List<Map<String, Object>> orders = searchRead("sale.order",
                 List.of(List.<Object>of("partner_id", "=", partnerId)),
                 List.of("id", "name", "date_order", "amount_total", "state"), limit, "date_order desc");
+        if (orders.isEmpty() && currentUserProvider.current().role() == Role.COMMERCIAL) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Aucune commande associee a ce client pour ce commercial.");
+        }
 
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Map<String, Object> o : orders) {
@@ -376,7 +386,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Commandes - " + customer,
+                scopedTitle("Commandes - " + customer),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("name", "Commande", "string"),
                         new ReportColumn("date", "Date", "string"),
@@ -408,7 +418,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Stock - " + product + " (total " + round2(total) + ")",
+                scopedTitle("Stock - " + product + " (total " + round2(total) + ")"),
                 List.of(new ReportColumn("location", "Emplacement", "string"),
                         new ReportColumn("quantity", "Quantite", "number"),
                         new ReportColumn("available", "Disponible", "number")),
@@ -448,7 +458,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Stock faible (<= " + round2(threshold) + ")",
+                scopedTitle("Stock faible (<= " + round2(threshold) + ")"),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("default_code", "Reference", "string"),
                         new ReportColumn("name", "Nom", "string"),
@@ -486,7 +496,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
                 : new ChartData("pie", labels, List.of(new ChartSeries("Montant", data)));
 
         return new ReportResponse(
-                "Pipeline CRM",
+                scopedTitle("Pipeline CRM"),
                 List.of(new ReportColumn("stage", "Etape", "string"),
                         new ReportColumn("lead_count", "Nb", "int"),
                         new ReportColumn("expected_revenue", "Montant", "number")),
@@ -525,7 +535,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Opportunites ouvertes",
+                scopedTitle("Opportunites ouvertes"),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("name", "Nom", "string"),
                         new ReportColumn("stage", "Etape", "string"),
@@ -607,7 +617,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         addDetail(rows, "Echeance", display(lead.get("date_deadline")));
 
         return new ReportResponse(
-                "Opportunite - " + name,
+                scopedTitle("Opportunite - " + name),
                 List.of(new ReportColumn("field", "Champ", "string"),
                         new ReportColumn("value", "Valeur", "string")),
                 rows,
@@ -642,7 +652,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Produits - \"" + q + "\"",
+                scopedTitle("Produits - \"" + q + "\""),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("default_code", "Reference", "string"),
                         new ReportColumn("name", "Nom", "string"),
@@ -753,7 +763,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         rows = truncate(rows, limit);
 
         return new ReportResponse(
-                "Clients a risque (> " + days + " jours)",
+                scopedTitle("Clients a risque (> " + days + " jours)"),
                 List.of(new ReportColumn("id", "", "hidden"),
                         new ReportColumn("client", "Client", "string"),
                         new ReportColumn("last_order", "Derniere commande", "string"),
@@ -865,8 +875,8 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         rows.add(kpi("Tendance", trend));
 
         return new ReportResponse(
-                "Comparaison - " + compareMetricLabel(m) + " (" + comparePeriodLabel(p)
-                        + ", " + compareModeLabel(md) + ")",
+                scopedTitle("Comparaison - " + compareMetricLabel(m) + " (" + comparePeriodLabel(p)
+                        + ", " + compareModeLabel(md) + ")"),
                 List.of(new ReportColumn("metric", "Indicateur", "string"),
                         new ReportColumn("value", "Valeur", "string")),
                 rows,
@@ -966,7 +976,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Opportunites dormantes (> " + days + " jours)",
+                scopedTitle("Opportunites dormantes (> " + days + " jours)"),
                 List.of(new ReportColumn("id", "ID", "hidden"),
                         new ReportColumn("name", "Opportunite", "string"),
                         new ReportColumn("stage", "Etape", "string"),
@@ -1009,7 +1019,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
         }
 
         return new ReportResponse(
-                "Commandes en retard de livraison",
+                scopedTitle("Commandes en retard de livraison"),
                 List.of(new ReportColumn("id", "ID", "hidden"),
                         new ReportColumn("name", "Commande", "string"),
                         new ReportColumn("partner", "Client", "string"),
@@ -1140,8 +1150,11 @@ public class OdooQueryServiceImpl implements OdooQueryService {
 
     private List<Map<String, Object>> readGroup(String model, List<?> domain, List<String> fields,
                                                 List<String> groupby, int limit, String orderby) {
+        if (commercialScopeMissing()) {
+            return List.of();
+        }
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("domain", domain);
+        body.put("domain", scopedDomain(model, domain));
         body.put("fields", fields);
         body.put("groupby", groupby);
         body.put("lazy", false);
@@ -1154,8 +1167,11 @@ public class OdooQueryServiceImpl implements OdooQueryService {
 
     private List<Map<String, Object>> searchRead(String model, List<?> domain, List<String> fields,
                                                  int limit, String order) {
+        if (commercialScopeMissing()) {
+            return List.of();
+        }
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("domain", domain);
+        body.put("domain", scopedDomain(model, domain));
         body.put("fields", fields);
         body.put("limit", limit);
         if (order != null) {
@@ -1165,8 +1181,42 @@ public class OdooQueryServiceImpl implements OdooQueryService {
     }
 
     private int searchCount(String model, List<?> domain) {
-        Object raw = odooJson2Client.call(model, "search_count", Map.of("domain", domain));
+        if (commercialScopeMissing()) {
+            return 0;
+        }
+        Object raw = odooJson2Client.call(model, "search_count",
+                Map.of("domain", scopedDomain(model, domain)));
         return raw instanceof Number n ? n.intValue() : 0;
+    }
+
+    private List<Object> scopedDomain(String model, List<?> domain) {
+        CurrentUser user = currentUserProvider.current();
+        if (user.role() != Role.COMMERCIAL) {
+            return new ArrayList<>(domain);
+        }
+        String field = switch (model) {
+            case "sale.order" -> "user_id";
+            case "sale.order.line" -> "order_id.user_id";
+            case "crm.lead" -> "user_id";
+            default -> null;
+        };
+        if (field == null) {
+            return new ArrayList<>(domain);
+        }
+        List<Object> scoped = new ArrayList<>(domain);
+        scoped.add(List.<Object>of(field, "=", user.odooUserId()));
+        return scoped;
+    }
+
+    private boolean commercialScopeMissing() {
+        CurrentUser user = currentUserProvider.current();
+        return user.role() == Role.COMMERCIAL && user.odooUserId() == null;
+    }
+
+    private String scopedTitle(String title) {
+        return commercialScopeMissing()
+                ? title + " - Compte Odoo non lie : aucune donnee disponible"
+                : title;
     }
 
     private Map<String, Object> kpi(String metric, Object value) {
