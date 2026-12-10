@@ -15,7 +15,8 @@ Encadrant : M. Hassan Boulachhoub (EMSI)
 
 ## Principe
 
-Application web à 5 écrans (Connexion, Tableau de bord, Rapports de vente, CRM, Produits/Stock).
+Application web à 6 écrans (Connexion, Tableau de bord, Rapports de vente, CRM, Produits/Stock,
+Radar de santé).
 Chaque écran interroge l'API **JSON-2 d'Odoo 19 en lecture seule** via des fonctions prédéfinies.
 Les résultats s'affichent sous forme de tableaux et de graphiques.
 
@@ -33,10 +34,11 @@ Garanties :
 | Écran | Fichier | Contenu |
 |---|---|---|
 | Connexion | `index.html` | Inscription / connexion (JWT) |
-| Tableau de bord | `dashboard.html` | Ventes du mois, commandes, nouveaux clients, opportunités, pipeline |
-| Rapports de vente | `sales.html` | CA par période, top produits, top clients |
-| CRM | `crm.html` | Pipeline par étape, opportunités |
-| Produits / Stock | `products.html` | Recherche par nom/référence, stock disponible |
+| Tableau de bord | `dashboard.html` | Ventes du mois, commandes, nouveaux clients, opportunités, pipeline, **comparaison de périodes** |
+| Rapports de vente | `sales.html` | CA par période, top produits, top clients, top vendeurs, équipes |
+| CRM | `crm.html` | Pipeline par étape, opportunités, **clients à risque** |
+| Produits / Stock | `products.html` | Recherche par nom/référence, stock disponible, **stock faible** |
+| Radar de santé | `radar.html` | Score global, 4 axes (CRM, livraisons, clients, stock), alertes |
 
 ## Technologies
 
@@ -77,6 +79,15 @@ odoo.database=${ODOO_DATABASE:odoo_pfa}
 odoo.api-key=${ODOO_API_KEY}
 odoo.connect-timeout-ms=${ODOO_CONNECT_TIMEOUT_MS:5000}
 odoo.read-timeout-ms=${ODOO_READ_TIMEOUT_MS:15000}
+
+# Alertes planifiées (radar de santé)
+alerts.enabled=${ALERTS_ENABLED:true}
+alerts.dormant.days=${ALERTS_DORMANT_DAYS:30}
+alerts.dormant.threshold=${ALERTS_DORMANT_THRESHOLD:1}
+alerts.late.threshold=${ALERTS_LATE_THRESHOLD:1}
+alerts.retention-days=${ALERTS_RETENTION_DAYS:30}
+alerts.evaluation-interval-ms=${ALERTS_INTERVAL_MS:3600000}
+alerts.initial-delay-ms=${ALERTS_INITIAL_DELAY_MS:20000}
 ```
 
 Exemple (PowerShell) avant de lancer :
@@ -98,12 +109,47 @@ Base : `/api/odoo`. Format de réponse commun : `{ title, columns, rows, chart }
 | GET | `/api/odoo/sales/report` | `period=week\|month\|year`, `from`, `to` |
 | GET | `/api/odoo/sales/top-products` | `limit` (1-50), `from`, `to` |
 | GET | `/api/odoo/sales/top-customers` | `limit` (1-50), `from`, `to` |
+| GET | `/api/odoo/sales/top-sellers` | `limit` (1-50), `from`, `to` |
+| GET | `/api/odoo/sales/by-team` | `limit` (1-50), `from`, `to` |
+| GET | `/api/odoo/sales/orders` | `limit` (1-50), `from`, `to` |
+| GET | `/api/odoo/sales/orders/{id}/lines` | `id` |
+| GET | `/api/odoo/sales/customers/{id}/orders` | `id`, `limit` (1-50) |
+| GET | `/api/odoo/products/search` | `q`, `limit` (1-50) |
+| GET | `/api/odoo/products/low-stock` | `limit` (1-50), `threshold` |
+| GET | `/api/odoo/products/{id}/stock` | `id` |
 | GET | `/api/odoo/crm/pipeline` | — |
-| GET | `/api/odoo/crm/opportunities` | `stage`, `limit` (1-50) |
-| GET | `/api/odoo/products/search` | `q` (requis), `limit` (1-50) |
+| GET | `/api/odoo/crm/stages` | — |
+| GET | `/api/odoo/crm/users` | — |
+| GET | `/api/odoo/crm/opportunities` | `stage`, `user`, `limit` (1-50) |
+| GET | `/api/odoo/crm/opportunities/{id}` | `id` |
+| GET | `/api/odoo/customers/at-risk` | `days` (1-3650), `limit` (1-50) |
+| GET | `/api/odoo/compare` | `metric=sales\|orders\|avg_basket\|new_customers`, `period=month\|quarter\|year`, `mode=previous\|last_year` |
+| GET | `/api/odoo/opportunities/dormant` | `days` (1-3650), `limit` (1-50) |
+| GET | `/api/odoo/deliveries/late` | `limit` (1-50) |
+
+Alertes (protégées par JWT) :
+
+| Méthode | URL | Paramètres |
+|---|---|---|
+| GET | `/api/alerts` | `unread=true\|false` |
+| GET | `/api/alerts/unread-count` | — |
+| POST | `/api/alerts/{id}/ack` | `id` |
+| POST | `/api/alerts/evaluate` | — |
 
 Comptes (existants) : `POST /api/auth/register`, `POST /api/auth/login`,
 `GET /api/account`, `PUT /api/account/profile`, `PUT /api/account/password`.
+
+## Alertes planifiées
+
+Un planificateur (`@Scheduled`) évalue périodiquement deux règles à partir d'Odoo :
+
+- **Opportunités dormantes** : `crm.lead` sans activité depuis `alerts.dormant.days` jours ;
+- **Livraisons en retard** : `sale.order` confirmées dont `commitment_date` est dépassée.
+
+Les alertes sont persistées dans `app_alerts` (MySQL), déduplicées par type, puis affichées
+dans le radar (`radar.html`) avec un badge de compteur dans l'en-tête. Chaque alerte peut être
+acquittée. L'évaluation peut aussi être déclenchée manuellement via `POST /api/alerts/evaluate`.
+`alerts.enabled=false` désactive le planificateur (utilisé par les tests).
 
 ## Prérequis
 

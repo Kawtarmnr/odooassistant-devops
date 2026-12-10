@@ -1,8 +1,34 @@
+(function initThemeEarly() {
+  try {
+    var stored = localStorage.getItem("theme");
+    if (stored) document.documentElement.dataset.theme = stored;
+  } catch (e) { /* stockage indisponible */ }
+})();
+
 const API = {
   token() { return localStorage.getItem("token"); },
   logout() { localStorage.removeItem("token"); location.href = "/index.html"; },
   async get(path) {
     const res = await fetch(path, { headers: { Authorization: "Bearer " + this.token() } });
+    if (res.status === 401) {
+      this.logout();
+      throw new Error("Session expirée, veuillez vous reconnecter.");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || ("Erreur " + res.status));
+    }
+    return data;
+  },
+  async post(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + this.token(),
+        "Content-Type": "application/json"
+      },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
     if (res.status === 401) {
       this.logout();
       throw new Error("Session expirée, veuillez vous reconnecter.");
@@ -143,8 +169,8 @@ function drawAxes(ctx, w, h, chart, type) {
   let max = Math.max.apply(null, data.concat([1]));
   max = niceMax(max);
 
-  ctx.strokeStyle = "#dde5f6";
-  ctx.fillStyle = "#42548c";
+  ctx.strokeStyle = cssVar("--chart-grid", "#dde5f6");
+  ctx.fillStyle = cssVar("--chart-text", "#42548c");
   ctx.font = "11px Segoe UI, sans-serif";
   ctx.textBaseline = "middle";
   const steps = 4;
@@ -168,7 +194,7 @@ function drawAxes(ctx, w, h, chart, type) {
     ctx.save();
     ctx.translate(cx, padT + plotH + 8);
     if (labels.length > 7) { ctx.rotate(-Math.PI / 6); ctx.textAlign = "right"; }
-    ctx.fillStyle = "#42548c";
+    ctx.fillStyle = cssVar("--chart-text", "#42548c");
     const text = String(lab);
     ctx.fillText(text.length > 16 ? text.slice(0, 15) + "…" : text, 0, 0);
     ctx.restore();
@@ -223,7 +249,7 @@ function drawPie(ctx, w, h, chart) {
   const r = Math.min(w * 0.24, h * 0.38);
 
   if (total <= 0) {
-    ctx.fillStyle = "#42548c";
+    ctx.fillStyle = cssVar("--chart-text", "#42548c");
     ctx.font = "13px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("Aucune donnée", cx, cy);
@@ -250,7 +276,7 @@ function drawPie(ctx, w, h, chart) {
     const lx = cx + r + 28;
     ctx.fillStyle = PALETTE[i % PALETTE.length];
     ctx.fillRect(lx, ly - 6, 12, 12);
-    ctx.fillStyle = "#26346b";
+    ctx.fillStyle = cssVar("--chart-label", "#26346b");
     const txt = String(lab).slice(0, 22) + "  (" + compact(data[i]) + ")";
     ctx.fillText(txt, lx + 18, ly);
     ly += 18;
@@ -309,7 +335,53 @@ function setOptions(select, items, placeholder) {
   if (current) select.value = current;
 }
 
+function cssVar(name, fallback) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function currentTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("theme", theme); } catch (e) { /* ignore */ }
+  const btn = document.getElementById("themeToggle");
+  if (btn) btn.textContent = theme === "dark" ? "Thème clair" : "Thème sombre";
+}
+
+function toggleTheme() {
+  applyTheme(currentTheme() === "dark" ? "light" : "dark");
+}
+
+async function refreshAlertBadge() {
+  const badge = document.getElementById("alertBadge");
+  if (!badge || !API.token()) return;
+  try {
+    const data = await API.get("/api/alerts/unread-count");
+    const n = Number(data.count) || 0;
+    if (n > 0) {
+      badge.textContent = n > 99 ? "99+" : String(n);
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  } catch (e) { /* badge silencieux */ }
+}
+
 function bindLogout() {
   const el = document.getElementById("logout");
   if (el) el.onclick = function () { API.logout(); };
+
+  const themeBtn = document.getElementById("themeToggle");
+  if (themeBtn) {
+    applyTheme(currentTheme());
+    themeBtn.onclick = toggleTheme;
+  }
+
+  refreshAlertBadge();
+  if (!window.__alertPoll) {
+    window.__alertPoll = setInterval(refreshAlertBadge, 60000);
+  }
 }

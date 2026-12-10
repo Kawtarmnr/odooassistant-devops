@@ -135,4 +135,15 @@ public class OdooController {
                                   @RequestParam(defaultValue = "previous") String mode) {
         return odooQueryService.compare(metric, period, mode);
     }
+
+    @GetMapping("/opportunities/dormant")
+    public ReportResponse dormantOpportunities(@RequestParam(defaultValue = "30") int days,
+                                               @RequestParam(defaultValue = "20") int limit) {
+        return odooQueryService.dormantOpportunities(days, limit);
+    }
+
+    @GetMapping("/deliveries/late")
+    public ReportResponse lateDeliveries(@RequestParam(defaultValue = "20") int limit) {
+        return odooQueryService.lateDeliveries(limit);
+    }
 }

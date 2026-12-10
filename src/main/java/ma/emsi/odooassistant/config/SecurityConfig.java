@@ -25,7 +25,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/", "/index.html", "/dashboard.html", "/sales.html", "/crm.html",
-                        "/products.html", "/app.js", "/styles.css", "/favicon.ico",
+                        "/products.html", "/radar.html", "/app.js", "/styles.css", "/favicon.ico",
                         "/api/auth/**").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e.authenticationEntryPoint(

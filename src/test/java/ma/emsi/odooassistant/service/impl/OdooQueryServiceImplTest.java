@@ -146,6 +146,69 @@ class OdooQueryServiceImplTest {
         assertEquals(1, response.chart().labels().size());
     }
 
+    @Test
+    void rejectsInvalidDaysForDormant() {
+        assertBadRequest(() -> service.dormantOpportunities(0, 10));
+        assertBadRequest(() -> service.dormantOpportunities(4000, 10));
+    }
+
+    @Test
+    void dormantOpportunitiesMarksInactiveLeads() {
+        when(client.modelExists("crm.lead")).thenReturn(true);
+        String last = LocalDate.now().minusDays(40).atStartOfDay()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+
+        Map<String, Object> lead = new LinkedHashMap<>();
+        lead.put("id", 24);
+        lead.put("name", "Big deal");
+        lead.put("stage_id", List.of(2, "Qualified"));
+        lead.put("partner_id", List.of(10, "Gemini Furniture"));
+        lead.put("user_id", List.of(7, "Marc"));
+        lead.put("expected_revenue", 5000.0);
+        lead.put("probability", 40.0);
+        lead.put("date_last_stage_update", last);
+
+        when(client.call(eq("crm.lead"), eq("search_read"), any()))
+                .thenReturn(new ArrayList<>(List.of(lead)));
+
+        ReportResponse response = service.dormantOpportunities(30, 10);
+
+        assertEquals(1, response.rows().size());
+        Map<String, Object> row = response.rows().get(0);
+        assertEquals(24L, row.get("id"));
+        assertEquals("Gemini Furniture", row.get("partner"));
+        assertEquals("Qualified", row.get("stage"));
+        assertEquals(5000.0, row.get("revenue"));
+        assertEquals(40L, row.get("days_inactive"));
+        assertNotNull(response.chart());
+    }
+
+    @Test
+    void lateDeliveriesComputesDaysLate() {
+        when(client.modelExists("sale.order")).thenReturn(true);
+        String commitment = LocalDate.now().minusDays(5).atStartOfDay()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+
+        Map<String, Object> order = new LinkedHashMap<>();
+        order.put("id", 42);
+        order.put("name", "S00042");
+        order.put("partner_id", List.of(14, "The Jackson Group"));
+        order.put("commitment_date", commitment);
+        order.put("amount_total", 1283.4);
+
+        when(client.call(eq("sale.order"), eq("search_read"), any()))
+                .thenReturn(new ArrayList<>(List.of(order)));
+
+        ReportResponse response = service.lateDeliveries(10);
+
+        assertEquals(1, response.rows().size());
+        Map<String, Object> row = response.rows().get(0);
+        assertEquals(42L, row.get("id"));
+        assertEquals(5L, row.get("days_late"));
+        assertEquals(1283.4, row.get("amount"));
+        assertNotNull(response.chart());
+    }
+
     private static Object rowValue(ReportResponse report, String metric) {
         return report.rows().stream()
                 .filter(r -> metric.equals(r.get("metric")))

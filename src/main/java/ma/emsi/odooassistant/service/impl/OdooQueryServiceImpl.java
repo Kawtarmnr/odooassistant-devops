@@ -33,6 +33,7 @@ public class OdooQueryServiceImpl implements OdooQueryService {
     private static final int RISK_GROUP_LIMIT = 500;
     private static final int TREND_DAYS = 90;
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final List<String> SALE_STATES = List.of("sale", "done");
     private static final Set<String> PERIODS = Set.of("week", "month", "year");
     private static final Set<String> COMPARE_METRICS = Set.of("sales", "orders", "avg_basket", "new_customers");
@@ -926,6 +927,97 @@ public class OdooQueryServiceImpl implements OdooQueryService {
 
     private static String compareModeLabel(String mode) {
         return "last_year".equals(mode) ? "annee precedente" : "periode precedente";
+    }
+
+    @Override
+    public ReportResponse dormantOpportunities(int days, int limit) {
+        if (days < 1 || days > 3650) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "days doit etre compris entre 1 et 3650.");
+        }
+        validateLimit(limit);
+        requireModel("crm.lead", "CRM");
+
+        LocalDate today = LocalDate.now();
+        String cutoff = fmtStart(today.minusDays(days));
+        List<Object> domain = List.of(
+                List.<Object>of("type", "=", "opportunity"),
+                List.<Object>of("date_last_stage_update", "<=", cutoff));
+        List<Map<String, Object>> leads = searchRead("crm.lead", domain,
+                List.of("id", "name", "stage_id", "partner_id", "user_id",
+                        "expected_revenue", "probability", "date_last_stage_update"),
+                limit, "date_last_stage_update asc");
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> lead : leads) {
+            LocalDateTime last = parseOdooDateTime(lead.get("date_last_stage_update"));
+            long inactive = last == null ? days : Math.max(0,
+                    ChronoUnit.DAYS.between(last.toLocalDate(), today));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", toLong(lead.get("id")));
+            row.put("name", display(lead.get("name")));
+            row.put("stage", m2oLabel(lead.get("stage_id")));
+            row.put("partner", m2oLabel(lead.get("partner_id")));
+            row.put("seller", m2oLabel(lead.get("user_id")));
+            row.put("revenue", round2(toDouble(lead.get("expected_revenue"))));
+            row.put("last_activity", last == null ? "" : last.format(DAY_FMT));
+            row.put("days_inactive", inactive);
+            rows.add(row);
+        }
+
+        return new ReportResponse(
+                "Opportunites dormantes (> " + days + " jours)",
+                List.of(new ReportColumn("id", "ID", "hidden"),
+                        new ReportColumn("name", "Opportunite", "string"),
+                        new ReportColumn("stage", "Etape", "string"),
+                        new ReportColumn("partner", "Client", "string"),
+                        new ReportColumn("seller", "Commercial", "string"),
+                        new ReportColumn("revenue", "CA attendu", "number"),
+                        new ReportColumn("last_activity", "Derniere activite", "string"),
+                        new ReportColumn("days_inactive", "Jours d'inactivite", "number")),
+                rows,
+                barChart(rows, "name", "days_inactive", "Jours d'inactivite"));
+    }
+
+    @Override
+    public ReportResponse lateDeliveries(int limit) {
+        validateLimit(limit);
+        requireModel("sale.order", "Ventes (sale)");
+
+        LocalDate today = LocalDate.now();
+        List<Object> domain = List.of(
+                List.<Object>of("state", "=", "sale"),
+                List.<Object>of("commitment_date", "!=", false),
+                List.<Object>of("commitment_date", "<", fmtStart(today)));
+        List<Map<String, Object>> orders = searchRead("sale.order", domain,
+                List.of("id", "name", "partner_id", "commitment_date", "amount_total"),
+                limit, "commitment_date asc");
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> order : orders) {
+            LocalDateTime commitment = parseOdooDateTime(order.get("commitment_date"));
+            long late = commitment == null ? 0
+                    : Math.max(0, ChronoUnit.DAYS.between(commitment.toLocalDate(), today));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", toLong(order.get("id")));
+            row.put("name", display(order.get("name")));
+            row.put("partner", m2oLabel(order.get("partner_id")));
+            row.put("expected_date", commitment == null ? "" : commitment.format(DAY_FMT));
+            row.put("days_late", late);
+            row.put("amount", round2(toDouble(order.get("amount_total"))));
+            rows.add(row);
+        }
+
+        return new ReportResponse(
+                "Commandes en retard de livraison",
+                List.of(new ReportColumn("id", "ID", "hidden"),
+                        new ReportColumn("name", "Commande", "string"),
+                        new ReportColumn("partner", "Client", "string"),
+                        new ReportColumn("expected_date", "Livraison prevue", "string"),
+                        new ReportColumn("days_late", "Jours de retard", "number"),
+                        new ReportColumn("amount", "Montant", "number")),
+                rows,
+                barChart(rows, "name", "days_late", "Jours de retard"));
     }
 
     private void validateLimit(int limit) {

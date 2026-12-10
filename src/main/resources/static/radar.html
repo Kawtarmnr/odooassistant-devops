@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odoo Console - Radar de santé</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Odoo<b>Console</b></div>
+    <nav class="pages">
+      <a href="/dashboard.html">Tableau de bord</a>
+      <a href="/sales.html">Rapports de vente</a>
+      <a href="/crm.html">CRM</a>
+      <a href="/products.html">Produits / Stock</a>
+      <a href="/radar.html" class="active">Radar</a>
+    </nav>
+    <div class="compte">
+      <a class="alert-badge hidden" id="alertBadge" href="/radar.html" title="Alertes non acquittees">0</a>
+      <button class="theme-toggle" id="themeToggle" type="button">Thème sombre</button>
+      <span id="user"></span>
+      <button class="logout" id="logout">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h1 class="title">Radar de santé commerciale</h1>
+      <p class="sub" id="radarSub">Synthèse des signaux CRM, livraisons, clients et stock issus d'Odoo.</p>
+      <div class="toolbar">
+        <button class="act" id="refresh">Actualiser</button>
+        <button class="ghost" id="evaluate">Évaluer les alertes</button>
+        <span id="lastUpdate" style="color:#7b8ab8;font-size:13px"></span>
+      </div>
+
+      <div class="radar-head">
+        <div class="gauge" id="gauge">
+          <div class="gauge-inner"><span id="score">--</span><small>/100</small></div>
+        </div>
+        <div class="radar-legend" id="radarLegend"></div>
+      </div>
+
+      <div class="radar-grid" style="margin-top: 18px">
+        <div class="radar-visual" id="radarVisual">
+          <canvas id="radarCanvas"></canvas>
+          <div class="radar-tooltip hidden" id="radarTip"></div>
+        </div>
+        <div>
+          <h2 class="sub-title">Signaux détectés</h2>
+          <p class="sub">Chaque axe est noté de 0 (critique) à 100 (sain) selon le volume de cas détectés.</p>
+          <div class="radar-legend" id="componentDetail"></div>
+        </div>
+      </div>
+      <div class="error hidden" id="radarError"></div>
+    </section>
+
+    <section class="card">
+      <div class="panel-head" style="margin-bottom: 12px">
+        <h2 class="sub-title" style="margin: 0">Alertes</h2>
+        <span id="alertMeta" style="color:#7b8ab8;font-size:13px"></span>
+      </div>
+      <div class="alerts" id="alertFeed"></div>
+      <div class="error hidden" id="alertError"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    loadUser();
+    bindLogout();
+
+    const METRICS = [
+      { key: "crm", label: "Activité CRM", weight: 8,
+        hint: "Opportunités sans activité depuis plus de 30 jours",
+        url: "/api/odoo/opportunities/dormant?days=30&limit=50" },
+      { key: "deliveries", label: "Livraisons", weight: 12,
+        hint: "Commandes dont la date de livraison est dépassée",
+        url: "/api/odoo/deliveries/late?limit=50" },
+      { key: "clients", label: "Clients", weight: 5,
+        hint: "Clients inactifs depuis plus de 90 jours à risque",
+        url: "/api/odoo/customers/at-risk?days=90&limit=50" },
+      { key: "stock", label: "Stock", weight: 10,
+        hint: "Produits sous le seuil de stock",
+        url: "/api/odoo/products/low-stock?limit=50&threshold=5" }
+    ];
+
+    const state = { components: [], alerts: [] };
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function gradeColor(score) {
+      if (score >= 75) return "#22c55e";
+      if (score >= 50) return "#f59e0b";
+      return "#ef4444";
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? String(iso) : d.toLocaleString("fr-FR");
+    }
+
+    function hideTooltip() {
+      document.getElementById("radarTip").classList.add("hidden");
+    }
+
+    function drawRadar(canvas, components) {
+      const dpr = window.devicePixelRatio || 1;
+      const size = Math.min(368, canvas.parentElement.clientWidth || 368);
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      canvas.style.width = size + "px";
+      canvas.style.height = size + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2 + 4;
+      const R = size * 0.34;
+      const n = components.length;
+      const grid = cssVar("--chart-grid", "#dde5f6");
+      const text = cssVar("--chart-text", "#42548c");
+      const angle = function (i) { return -Math.PI / 2 + i * 2 * Math.PI / n; };
+
+      for (let ring = 1; ring <= 4; ring++) {
+        ctx.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const a = angle(i % n);
+          const r = R * ring / 4;
+          const x = cx + Math.cos(a) * r;
+          const y = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = grid;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = grid;
+      for (let i = 0; i < n; i++) {
+        const a = angle(i);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        ctx.stroke();
+      }
+
+      const points = components.map(function (c, i) {
+        const v = clamp(c.value == null ? 0 : c.value, 0, 100) / 100;
+        const a = angle(i);
+        return { x: cx + Math.cos(a) * R * v, y: cy + Math.sin(a) * R * v };
+      });
+
+      ctx.beginPath();
+      points.forEach(function (p, i) {
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, R);
+      grad.addColorStop(0, "rgba(34, 211, 238, .45)");
+      grad.addColorStop(1, "rgba(37, 99, 235, .22)");
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = "#2563eb";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      points.forEach(function (p, i) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = components[i].value == null ? grid : "#22d3ee";
+        ctx.fill();
+        ctx.strokeStyle = "#2563eb";
+        ctx.stroke();
+      });
+
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.fillStyle = text;
+      components.forEach(function (c, i) {
+        const a = angle(i);
+        const lx = cx + Math.cos(a) * (R + 26);
+        const ly = cy + Math.sin(a) * (R + 26);
+        ctx.textAlign = Math.abs(Math.cos(a)) < 0.3 ? "center" : (Math.cos(a) > 0 ? "left" : "right");
+        ctx.textBaseline = "middle";
+        ctx.fillText(c.label, lx, ly);
+      });
+
+      canvas._radar = { cx: cx, cy: cy, R: R, n: n, components: components };
+    }
+
+    function renderRadar(components) {
+      const canvas = document.getElementById("radarCanvas");
+      drawRadar(canvas, components);
+    }
+
+    function renderLegend(components) {
+      document.getElementById("radarLegend").innerHTML = components.map(function (c) {
+        const v = c.value == null ? 0 : c.value;
+        return '<div class="radar-row"><span class="dot"></span>' +
+          '<span style="min-width: 104px">' + esc(c.label) + "</span>" +
+          '<span class="bar"><i style="width: ' + v + '%"></i></span>' +
+          "<b>" + (c.value == null ? "n/d" : c.value) + "</b></div>";
+      }).join("");
+    }
+
+    function renderDetail(components) {
+      document.getElementById("componentDetail").innerHTML = components.map(function (c) {
+        return '<div class="alert-item ' + (c.value != null && c.value < 50 ? "critical" : "warning") + '">' +
+          '<span class="sev"></span><div class="body">' +
+          '<div class="t">' + esc(c.label) + " · " + (c.value == null ? "n/d" : c.value + "/100") + "</div>" +
+          '<div class="m">' + esc(c.hint) + "</div>" +
+          '<div class="d">' + (c.count == null ? "Donnée indisponible" : c.count + " cas détecté(s)") + "</div>" +
+          "</div></div>";
+      }).join("");
+    }
+
+    function renderAlerts() {
+      const feed = document.getElementById("alertFeed");
+      const meta = document.getElementById("alertMeta");
+      if (!state.alerts.length) {
+        feed.innerHTML = '<div class="empty">Aucune alerte enregistrée. Lancez une évaluation.</div>';
+        meta.textContent = "";
+        return;
+      }
+      const unread = state.alerts.filter(function (a) { return !a.acknowledged; }).length;
+      meta.textContent = unread + " non acquittée(s) / " + state.alerts.length;
+      feed.innerHTML = state.alerts.map(function (a) {
+        const sev = a.severity === "CRITICAL" ? "critical" : "warning";
+        return '<div class="alert-item ' + sev + '">' +
+          '<span class="sev"></span><div class="body">' +
+          '<div class="t">' + esc(a.title) + "</div>" +
+          '<div class="m">' + esc(a.message) + "</div>" +
+          '<div class="d">' + esc(formatDate(a.createdAt)) + (a.acknowledged ? " · acquittée" : "") + "</div>" +
+          "</div>" +
+          (a.acknowledged ? "" : '<div class="ack"><button class="ghost" data-ack="' + a.id + '">Acquitter</button></div>') +
+          "</div>";
+      }).join("");
+      feed.querySelectorAll("[data-ack]").forEach(function (btn) {
+        btn.onclick = function () { acknowledge(btn.getAttribute("data-ack")); };
+      });
+    }
+
+    async function acknowledge(id) {
+      clearError(document.getElementById("alertError"));
+      try {
+        await API.post("/api/alerts/" + id + "/ack");
+        await loadAlerts();
+        await refreshAlertBadge();
+      } catch (e) {
+        showError(document.getElementById("alertError"), e.message);
+      }
+    }
+
+    async function loadAlerts() {
+      try {
+        state.alerts = await API.get("/api/alerts?unread=false");
+        renderAlerts();
+      } catch (e) {
+        showError(document.getElementById("alertError"), e.message);
+      }
+    }
+
+    async function loadRadar() {
+      const errorEl = document.getElementById("radarError");
+      clearError(errorEl);
+      const results = await Promise.all(METRICS.map(function (m) {
+        return API.get(m.url).then(function (report) {
+          const count = (report.rows || []).length;
+          return {
+            key: m.key, label: m.label, hint: m.hint, weight: m.weight,
+            count: count, value: clamp(100 - count * m.weight, 0, 100)
+          };
+        }).catch(function () {
+          return { key: m.key, label: m.label, hint: m.hint, weight: m.weight,
+                   count: null, value: null };
+        });
+      }));
+
+      state.components = results;
+      const available = results.filter(function (c) { return c.value != null; });
+      const score = available.length
+        ? Math.round(available.reduce(function (s, c) { return s + c.value; }, 0) / available.length)
+        : 0;
+
+      const gauge = document.getElementById("gauge");
+      gauge.style.setProperty("--pct", score);
+      gauge.style.setProperty("--grade", gradeColor(score));
+      document.getElementById("score").textContent = String(score);
+      document.getElementById("lastUpdate").textContent = "Mis à jour " + new Date().toLocaleTimeString("fr-FR");
+      document.getElementById("radarSub").textContent =
+        "Score global " + score + "/100 — " + available.length + "/" + results.length + " axes disponibles.";
+
+      renderLegend(results);
+      renderDetail(results);
+      renderRadar(results);
+    }
+
+    document.getElementById("refresh").onclick = function () {
+      loadRadar();
+      loadAlerts();
+      refreshAlertBadge();
+    };
+
+    document.getElementById("evaluate").onclick = async function () {
+      const btn = document.getElementById("evaluate");
+      btn.disabled = true;
+      clearError(document.getElementById("radarError"));
+      try {
+        await API.post("/api/alerts/evaluate");
+        await loadAlerts();
+        await loadRadar();
+        await refreshAlertBadge();
+      } catch (e) {
+        showError(document.getElementById("radarError"), e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    const radarCanvas = document.getElementById("radarCanvas");
+    radarCanvas.addEventListener("mousemove", function (e) {
+      const g = radarCanvas._radar;
+      if (!g) return;
+      const rect = radarCanvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const dx = x - g.cx;
+      const dy = y - g.cy;
+      const dist = Math.hypot(dx, dy);
+      const tip = document.getElementById("radarTip");
+      if (dist < 4 || dist > g.R + 44) { tip.classList.add("hidden"); return; }
+      let idx = Math.round((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI / g.n));
+      idx = ((idx % g.n) + g.n) % g.n;
+      const c = g.components[idx];
+      tip.textContent = c.label + ": " + (c.value == null ? "n/d" : c.value + "/100") +
+        " · " + (c.count == null ? "indisponible" : c.count + " cas");
+      tip.style.left = x + "px";
+      tip.style.top = y + "px";
+      tip.classList.remove("hidden");
+    });
+    radarCanvas.addEventListener("mouseleave", hideTooltip);
+
+    new MutationObserver(function () {
+      if (state.components.length) renderRadar(state.components);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+    loadRadar();
+    loadAlerts();
+  </script>
+</body>
+</html>
