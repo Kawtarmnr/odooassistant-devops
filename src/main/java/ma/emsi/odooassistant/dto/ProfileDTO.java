@@ -1,4 +1,6 @@
 package ma.emsi.odooassistant.dto;
 
-public record ProfileDTO(String nom, String email) {
+import ma.emsi.odooassistant.entity.Role;
+
+public record ProfileDTO(String nom, String email, Role role, Long odooUserId) {
 }

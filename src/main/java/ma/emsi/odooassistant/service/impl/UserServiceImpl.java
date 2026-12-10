@@ -16,6 +16,7 @@ import ma.emsi.odooassistant.dto.ProfileUpdateDTO;
 import ma.emsi.odooassistant.dto.RegisterRequestDTO;
 import ma.emsi.odooassistant.dto.TokenResponseDTO;
 import ma.emsi.odooassistant.dto.UserDTO;
+import ma.emsi.odooassistant.entity.Role;
 import ma.emsi.odooassistant.entity.UserEntity;
 import ma.emsi.odooassistant.mapper.UserMapper;
 import ma.emsi.odooassistant.repository.UserRepository;
@@ -51,6 +52,7 @@ public class UserServiceImpl implements UserService {
         }
         UserEntity entity = userMapper.toEntity(request);
         entity.setMotDePasseHash(passwordEncoder.encode(request.motDePasse()));
+        entity.setRole(Role.COMMERCIAL);
         return userMapper.toDto(userRepository.save(entity));
     }
 
@@ -69,7 +71,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public ProfileDTO getProfile(String email) {
         UserEntity entity = findUserByEmail(email);
-        return new ProfileDTO(entity.getNom(), entity.getEmail());
+        return new ProfileDTO(entity.getNom(), entity.getEmail(), entity.getRole(), entity.getOdooUserId());
     }
 
     @Override
@@ -78,7 +80,7 @@ public class UserServiceImpl implements UserService {
         UserEntity entity = findUserByEmail(email);
         userMapper.updateEntity(request, entity);
         UserEntity saved = userRepository.save(entity);
-        return new ProfileDTO(saved.getNom(), saved.getEmail());
+        return new ProfileDTO(saved.getNom(), saved.getEmail(), saved.getRole(), saved.getOdooUserId());
     }
 
     @Override
