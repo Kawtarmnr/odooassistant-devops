@@ -20,6 +20,7 @@
       <a class="alert-badge hidden" id="alertBadge" href="/radar.html" title="Alertes non acquittees">0</a>
       <button class="theme-toggle" id="themeToggle" type="button">Thème sombre</button>
       <span id="user"></span>
+      <span class="role-pill" id="userRole"></span>
       <button class="logout" id="logout">Déconnexion</button>
     </div>
   </header>
@@ -89,7 +90,7 @@
       <div class="error hidden" id="ordersError"></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-role="direction">
       <h1 class="title" id="sellersTitle">Ventes par commercial</h1>
       <div class="tools">
         <div class="field"><label for="sellerLimit">Limite</label>
@@ -103,7 +104,7 @@
       <div class="error hidden" id="sellersError"></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-role="direction">
       <h1 class="title" id="teamsTitle">Ventes par équipe</h1>
       <div class="tools">
         <div class="field"><label for="teamLimit">Limite</label>
@@ -134,7 +135,6 @@
   <script src="/app.js"></script>
   <script>
     requireAuth();
-    loadUser();
     bindLogout();
 
     let rpt = { sales: null, products: null, customers: null, orders: null, sellers: null, teams: null, detail: null };
@@ -253,8 +253,12 @@
       } catch (e) { table.innerHTML = ""; showError(document.getElementById("detailError"), e.message); }
     }
 
-    function loadAll() {
-      loadSales(); loadTopProducts(); loadTopCustomers(); loadOrders(); loadSellers(); loadTeams();
+    function loadAll(role) {
+      loadSales(); loadTopProducts(); loadTopCustomers(); loadOrders();
+      if (role !== "COMMERCIAL") {
+        loadSellers();
+        loadTeams();
+      }
     }
 
     document.getElementById("loadAll").onclick = loadAll;
@@ -277,7 +281,9 @@
     document.getElementById("exportSellers").onclick = function () { if (rpt.sellers) exportCsv(rpt.sellers, "ventes-commerciaux.csv"); };
     document.getElementById("exportTeams").onclick = function () { if (rpt.teams) exportCsv(rpt.teams, "ventes-equipes.csv"); };
 
-    loadAll();
+    loadUser().then(function (profile) {
+      loadAll(profile ? profile.role : localStorage.getItem("role"));
+    });
   </script>
 </body>
 </html>

@@ -63,6 +63,15 @@ nav.pages a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 nav.pages a.active { background: linear-gradient(90deg, #0b2a8a, #1d4ed8); color: #fff; }
 
 .compte { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+.role-pill {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, .14);
+  color: #bfefff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
 button.logout {
   border: 0;
   border-radius: 10px;
@@ -177,6 +186,28 @@ button.close {
 .empty { padding: 22px; border: 1px dashed #c9d4ef; border-radius: 12px; color: #42548c; }
 .error { background: #fdecec; color: #c0392b; border: 1px solid #f6c6c6; padding: 12px 14px; border-radius: 10px; margin-top: 12px; }
 .hidden { display: none; }
+
+.admin-grid { display: grid; gap: 12px; }
+.admin-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(150px, .7fr) minmax(180px, .8fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #e2e8f7;
+  border-radius: 12px;
+}
+.admin-user strong { display: block; color: var(--dark); }
+.admin-user small { color: #42548c; }
+.admin-row select { width: 100%; }
+.success {
+  background: #ecfdf3;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin-top: 12px;
+}
 
 .value-up { color: #15803d; font-weight: 700; }
 .value-down { color: #b91c1c; font-weight: 700; }
@@ -342,4 +373,5 @@ html[data-theme="dark"] .error { background: #3a1414; color: #ffb4ab; border-col
   .kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   th, td { padding: 8px 10px; }
   .radar-grid { grid-template-columns: 1fr; }
+  .admin-row { grid-template-columns: 1fr; }
 }

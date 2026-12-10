@@ -7,12 +7,20 @@
 
 const API = {
   token() { return localStorage.getItem("token"); },
-  logout() { localStorage.removeItem("token"); location.href = "/index.html"; },
+  logout() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    location.href = "/index.html";
+  },
   async get(path) {
     const res = await fetch(path, { headers: { Authorization: "Bearer " + this.token() } });
     if (res.status === 401) {
       this.logout();
       throw new Error("Session expirée, veuillez vous reconnecter.");
+    }
+    if (res.status === 403) {
+      location.href = "/dashboard.html";
+      throw new Error("Accès refusé.");
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -33,6 +41,33 @@ const API = {
       this.logout();
       throw new Error("Session expirée, veuillez vous reconnecter.");
     }
+    if (res.status === 403) {
+      location.href = "/dashboard.html";
+      throw new Error("Accès refusé.");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || ("Erreur " + res.status));
+    }
+    return data;
+  },
+  async put(path, body) {
+    const res = await fetch(path, {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer " + this.token(),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+    if (res.status === 401) {
+      this.logout();
+      throw new Error("Session expirée, veuillez vous reconnecter.");
+    }
+    if (res.status === 403) {
+      location.href = "/dashboard.html";
+      throw new Error("Accès refusé.");
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.message || ("Erreur " + res.status));
@@ -50,7 +85,43 @@ async function loadUser() {
     const u = await API.get("/api/account");
     const el = document.getElementById("user");
     if (el) el.textContent = u.nom + " (" + u.email + ")";
-  } catch (e) { /* ignore */ }
+    const roleEl = document.getElementById("userRole");
+    if (roleEl) roleEl.textContent = u.role;
+    localStorage.setItem("role", u.role);
+    configureNavigation(u.role);
+    refreshAlertBadge();
+    return u;
+  } catch (e) {
+    return null;
+  }
+}
+
+function configureNavigation(role) {
+  const nav = document.querySelector("nav.pages");
+  if (!nav) return;
+
+  const radar = nav.querySelector('a[href="/radar.html"]');
+  if (radar) radar.classList.toggle("hidden", role === "COMMERCIAL");
+
+  let admin = nav.querySelector('a[href="/admin.html"]');
+  if (role === "ADMIN" && !admin) {
+    admin = document.createElement("a");
+    admin.href = "/admin.html";
+    admin.textContent = "Administration";
+    nav.appendChild(admin);
+  } else if (admin) {
+    admin.classList.toggle("hidden", role !== "ADMIN");
+  }
+
+  document.querySelectorAll('[data-role="admin"]').forEach(function (el) {
+    el.classList.toggle("hidden", role !== "ADMIN");
+  });
+  document.querySelectorAll('[data-role="direction"]').forEach(function (el) {
+    el.classList.toggle("hidden", role === "COMMERCIAL");
+  });
+
+  const badge = document.getElementById("alertBadge");
+  if (badge) badge.classList.toggle("hidden", role === "COMMERCIAL");
 }
 
 function esc(value) {
@@ -357,7 +428,8 @@ function toggleTheme() {
 
 async function refreshAlertBadge() {
   const badge = document.getElementById("alertBadge");
-  if (!badge || !API.token()) return;
+  const role = localStorage.getItem("role");
+  if (!badge || !API.token() || role === "COMMERCIAL") return;
   try {
     const data = await API.get("/api/alerts/unread-count");
     const n = Number(data.count) || 0;

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odoo Console - Administration</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Odoo<b>Console</b></div>
+    <nav class="pages">
+      <a href="/dashboard.html">Tableau de bord</a>
+      <a href="/sales.html">Rapports de vente</a>
+      <a href="/crm.html">CRM</a>
+      <a href="/products.html">Produits / Stock</a>
+      <a href="/radar.html">Radar</a>
+      <a href="/admin.html" class="active">Administration</a>
+    </nav>
+    <div class="compte">
+      <a class="alert-badge hidden" id="alertBadge" href="/radar.html" title="Alertes non acquittees">0</a>
+      <button class="theme-toggle" id="themeToggle" type="button">Thème sombre</button>
+      <span id="user"></span>
+      <span class="role-pill" id="userRole"></span>
+      <button class="logout" id="logout">Déconnexion</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h1 class="title">Gestion des utilisateurs</h1>
+      <p class="sub">Modifiez les rôles et liez chaque commercial à son utilisateur Odoo.</p>
+      <div class="admin-grid" id="users"></div>
+      <div class="error hidden" id="error"></div>
+      <div class="success hidden" id="success"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    bindLogout();
+
+    let odooUsers = [];
+
+    function roleOptions(current) {
+      return ["ADMIN", "DIRECTION", "COMMERCIAL"].map(function (role) {
+        return '<option value="' + role + '"' + (role === current ? " selected" : "") + ">" +
+          role + "</option>";
+      }).join("");
+    }
+
+    function odooOptions(current) {
+      return '<option value="">Non lié</option>' + odooUsers.map(function (user) {
+        return '<option value="' + user.id + '"' + (String(user.id) === String(current) ? " selected" : "") +
+          ">" + esc(user.name) + " (#" + user.id + ")</option>";
+      }).join("");
+    }
+
+    function renderUsers(users) {
+      document.getElementById("users").innerHTML = users.map(function (user) {
+        return '<div class="admin-row">' +
+          '<div class="admin-user"><strong>' + esc(user.nom) + '</strong><small>' +
+          esc(user.email) + "</small></div>" +
+          '<div class="field"><label>Rôle</label><select data-role-user="' + user.id + '">' +
+          roleOptions(user.role) + "</select></div>" +
+          '<div class="field"><label>Utilisateur Odoo</label><select data-odoo-user="' + user.id + '">' +
+          odooOptions(user.odooUserId) + "</select></div>" +
+          '<button class="act" data-save="' + user.id + '">Enregistrer</button></div>';
+      }).join("");
+
+      document.querySelectorAll("[data-save]").forEach(function (button) {
+        button.onclick = function () { saveUser(button.getAttribute("data-save")); };
+      });
+    }
+
+    async function saveUser(id) {
+      const error = document.getElementById("error");
+      const success = document.getElementById("success");
+      clearError(error);
+      success.classList.add("hidden");
+      const role = document.querySelector('[data-role-user="' + id + '"]').value;
+      const odooValue = document.querySelector('[data-odoo-user="' + id + '"]').value;
+      try {
+        await API.put("/api/admin/users/" + id + "/role", { role: role });
+        await API.put("/api/admin/users/" + id + "/odoo-user",
+          { odooUserId: odooValue ? Number(odooValue) : null });
+        success.textContent = "Utilisateur mis à jour.";
+        success.classList.remove("hidden");
+        await loadUsers();
+      } catch (e) {
+        showError(error, e.message);
+      }
+    }
+
+    async function loadUsers() {
+      const users = await API.get("/api/admin/users");
+      renderUsers(users);
+    }
+
+    async function init() {
+      const profile = await loadUser();
+      if (!profile || profile.role !== "ADMIN") {
+        location.href = "/dashboard.html";
+        return;
+      }
+      const report = await API.get("/api/odoo/crm/users");
+      odooUsers = report.rows || [];
+      await loadUsers();
+    }
+
+    init().catch(function (e) {
+      showError(document.getElementById("error"), e.message);
+    });
+  </script>
+</body>
+</html>
