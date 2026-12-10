@@ -1,9 +1,9 @@
-# AssistantIA – Odoo Assistant
+# Odoo Console
 
-Assistant conversationnel en français pour interroger **Odoo 19** en langage naturel.
-Projet de Fin d'Année (PFA) – EMSI, 5e année Développement Digital et Systèmes d'Information (2026–2027).
+Interface web de consultation d'**Odoo 19** en lecture seule.
+Projet de Fin d'Année (PFA) - EMSI, 5e année Développement Digital et Systèmes d'Information (2026-2027).
 
-> Vos données Odoo. Une simple conversation.
+> Vos données Odoo. Une interface simple.
 
 ## Équipe
 
@@ -15,34 +15,39 @@ Encadrant : M. Hassan Boulachhoub (EMSI)
 
 ## Principe
 
-L'utilisateur pose une question en français (ex. « Quel est le stock de l'article A-1023 ? »).
-Un modèle d'IA léger, exécuté localement, **choisit uniquement une fonction prédéfinie**.
-Cette fonction interroge l'API **JSON-2 d'Odoo 19 en lecture seule**, en respectant les droits de l'utilisateur.
-Les résultats s'affichent sous forme de tableaux ou de graphiques, et l'échange est enregistré dans l'historique.
+Application web à 5 écrans (Connexion, Tableau de bord, Rapports de vente, CRM, Produits/Stock).
+Chaque écran interroge l'API **JSON-2 d'Odoo 19 en lecture seule** via des fonctions prédéfinies.
+Les résultats s'affichent sous forme de tableaux et de graphiques.
 
 Garanties :
-- aucune requête libre générée par l'IA ;
-- aucun chiffre inventé : toutes les données viennent d'Odoo ;
+- aucune requête libre vers Odoo : seules les méthodes `search_read`, `search_count`,
+  `read_group` et `fields_get` sont autorisées ;
 - aucune modification dans Odoo (lecture seule) ;
-- aucune dépendance à une API d'IA externe payante.
+- aucune dépendance à un modèle d'IA.
 
-```
-Utilisateur (chat) -> Modèle IA local -> Fonction prédéfinie -> API JSON-2 Odoo 19
-                                                             -> Tableau / Graphique + Historique
-```
+> L'assistant conversationnel (modèle IA local, chat, routeur d'intention) est hors périmètre
+> de cette version ; il est conservé comme perspective.
+
+## Écrans
+
+| Écran | Fichier | Contenu |
+|---|---|---|
+| Connexion | `index.html` | Inscription / connexion (JWT) |
+| Tableau de bord | `dashboard.html` | Ventes du mois, commandes, nouveaux clients, opportunités, pipeline |
+| Rapports de vente | `sales.html` | CA par période, top produits, top clients |
+| CRM | `crm.html` | Pipeline par étape, opportunités |
+| Produits / Stock | `products.html` | Recherche par nom/référence, stock disponible |
 
 ## Technologies
 
-- Java, Spring Boot (Maven)
+- Java 21, Spring Boot (Maven)
 - Spring Security + JWT
 - Spring Data JPA / Hibernate, MySQL
-- MapStruct (mapping DTO ↔ entité)
+- MapStruct (mapping DTO -> entité)
 - Front statique HTML / CSS / JavaScript (`src/main/resources/static`)
 - Odoo 19 (API JSON-2)
 
 ## Architecture
-
-Architecture en couches, chaque couche a une seule responsabilité :
 
 ```
 Controller -> DTO -> Service (interface + Impl) -> Repository (JPA) -> Base de données
@@ -51,76 +56,97 @@ Controller -> DTO -> Service (interface + Impl) -> Repository (JPA) -> Base de d
 ```
 
 - Les controllers ne manipulent jamais les entités, uniquement des DTOs.
-- Les mots de passe sont hashés, l'authentification repose sur un token JWT.
-
-## Fonctionnalités
-
-### Disponibles
-- Création de compte
-- Authentification (JWT)
-- Mot de passe oublié (réinitialisation)
-- Pages de connexion (`index.html`) et de chat (`chat.html`)
-
-### En cours / prévues
-- Historique des conversations (Conversation, Message)
-- Client Odoo JSON-2 en lecture seule (`OdooJson2Client`)
-- Fonctions prédéfinies : stock d'un article, commandes en retard, ventes d'un client
-- Orchestration des questions (`AssistantService`)
-- Modèle léger entraîné sur un jeu de données en français + évaluation chiffrée
-
-## Prérequis
-
-- JDK (version définie dans le `pom.xml`)
-- MySQL (par exemple via XAMPP)
-- Une instance Odoo 19 et une clé d'API (pour la partie consultation Odoo)
+- Les mots de passe sont hashés (BCrypt), l'authentification repose sur un token JWT.
 
 ## Configuration
 
-Dans `src/main/resources/application.properties` (ne jamais commiter de secrets) :
+Aucun secret n'est commité. Configuration via variables d'environnement
+(voir `src/main/resources/application-example.properties`) ou `application-local.properties`
+(ignoré par Git).
 
 ```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/<nom_de_la_base>
-spring.datasource.username=<utilisateur>
-spring.datasource.password=<mot_de_passe>
+spring.datasource.username=${DB_USERNAME}
+spring.datasource.password=${DB_PASSWORD}
 
-# Clé secrète JWT (propriété à adapter au nom utilisé dans le projet)
-jwt.secret=<cle_secrete>
+# Clé secrète JWT (Base64, >= 256 bits)
+jwt.secret=${JWT_SECRET}
 
-# Odoo (à venir)
-odoo.url=http://localhost:8069
-odoo.db=<base_odoo>
-odoo.api-key=<cle_api>
+# Odoo 19 (API JSON-2, lecture seule)
+odoo.base-url=${ODOO_BASE_URL:http://localhost:8069}
+odoo.database=${ODOO_DATABASE:odoo_pfa}
+odoo.api-key=${ODOO_API_KEY}
+odoo.connect-timeout-ms=${ODOO_CONNECT_TIMEOUT_MS:5000}
+odoo.read-timeout-ms=${ODOO_READ_TIMEOUT_MS:15000}
 ```
 
-Astuce : utilisez des variables d'environnement (`${JWT_SECRET}`) ou un fichier `application-local.properties` ignoré par Git.
+Exemple (PowerShell) avant de lancer :
+
+```powershell
+$env:DB_USERNAME="root"
+$env:DB_PASSWORD="votre_mot_de_passe"
+$env:JWT_SECRET="votre_cle_base64_secrete"
+$env:ODOO_API_KEY="votre_cle_api_odoo"
+```
+
+## API (lecture seule, protégée par JWT)
+
+Base : `/api/odoo`. Format de réponse commun : `{ title, columns, rows, chart }`.
+
+| Méthode | URL | Paramètres |
+|---|---|---|
+| GET | `/api/odoo/dashboard` | `period=week\|month\|year`, `from`, `to` |
+| GET | `/api/odoo/sales/report` | `period=week\|month\|year`, `from`, `to` |
+| GET | `/api/odoo/sales/top-products` | `limit` (1-50), `from`, `to` |
+| GET | `/api/odoo/sales/top-customers` | `limit` (1-50), `from`, `to` |
+| GET | `/api/odoo/crm/pipeline` | — |
+| GET | `/api/odoo/crm/opportunities` | `stage`, `limit` (1-50) |
+| GET | `/api/odoo/products/search` | `q` (requis), `limit` (1-50) |
+
+Comptes (existants) : `POST /api/auth/register`, `POST /api/auth/login`,
+`GET /api/account`, `PUT /api/account/profile`, `PUT /api/account/password`.
+
+## Prérequis
+
+- JDK (voir `pom.xml`)
+- MySQL (par exemple via XAMPP)
+- Une instance Odoo 19 avec les modules installés : `sale` (Ventes), `crm` (CRM), `stock` (Stock)
+  et une clé d'API.
 
 ## Lancer le projet
 
 1. Démarrer MySQL.
-2. Lancer l'application :
+2. Définir les variables d'environnement (`DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `ODOO_API_KEY`).
+3. Lancer l'application :
 
 ```bash
 .\mvnw.cmd spring-boot:run      # Windows
 ./mvnw spring-boot:run          # Linux / macOS
 ```
 
-3. Ouvrir http://localhost:8080
+4. Ouvrir http://localhost:8080
+
+## Tests
+
+```bash
+.\mvnw.cmd clean test           # Windows
+./mvnw clean test               # Linux / macOS
+```
+
+Tests : `OdooJson2ClientTest` (client HTTP + mapping d'erreurs), `OdooQueryServiceImplTest`
+(validation et mapping des rapports), `OdooassistantApplicationTests` (contexte).
 
 ## Structure du projet
 
 ```
 odooassistant/
-├── src/main/java/ma/emsi/odooassistant/   # code Java (controllers, services, repositories...)
+├── src/main/java/ma/emsi/odooassistant/   # code Java (controllers, services, odoo...)
 ├── src/main/resources/
-│   ├── static/                            # index.html, chat.html
-│   └── application.properties
+│   ├── static/                             # index, dashboard, sales, crm, products, app.js, styles.css
+│   ├── application.properties
+│   └── application-example.properties
 └── pom.xml
 ```
 
-## Organisation
-
-Projet réalisé en 8 semaines : cadrage et UML, puis 4 sprints de 2 semaines (Git + tableau Kanban).
-
 ## Licence
 
-Projet académique – EMSI.
+Projet académique - EMSI.

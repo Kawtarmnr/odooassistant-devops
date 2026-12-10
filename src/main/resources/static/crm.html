@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odoo Console - CRM</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Odoo<b>Console</b></div>
+    <nav class="pages">
+      <a href="/dashboard.html">Tableau de bord</a>
+      <a href="/sales.html">Rapports de vente</a>
+      <a href="/crm.html" class="active">CRM</a>
+      <a href="/products.html">Produits / Stock</a>
+    </nav>
+    <div class="compte"><span id="user"></span><button class="logout" id="logout">Déconnexion</button></div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h1 class="title">Pipeline CRM</h1>
+      <p class="sub">Répartition du montant prévisionnel des opportunités par étape.</p>
+      <div class="tools">
+        <button class="act" id="loadPipeline">Actualiser</button>
+        <button class="ghost" id="exportPipeline">Export CSV</button>
+      </div>
+      <div id="pipelineTable"></div>
+      <div class="chart" id="pipelineChart"></div>
+      <div class="error hidden" id="error"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="oppTitle">Opportunités</h1>
+      <p class="sub">Filtrez par étape et par commercial. Cliquez sur une ligne pour le détail.</p>
+      <div class="toolbar">
+        <div class="field"><label for="stage">Étape</label><select id="stage"></select></div>
+        <div class="field"><label for="seller">Commercial</label><select id="seller"></select></div>
+        <div class="field"><label for="limit">Limite</label>
+          <select id="limit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadOpps">Charger</button>
+        <button class="ghost" id="exportOpps">Export CSV</button>
+      </div>
+      <div id="oppTable"></div>
+      <div class="error hidden" id="oppError"></div>
+    </section>
+
+    <section class="card hidden" id="detailCard">
+      <div class="panel-head">
+        <h2 id="detailTitle">Détail</h2>
+        <div class="tools">
+          <button class="ghost" id="detailExport">Export CSV</button>
+          <button class="close" id="detailClose">Fermer</button>
+        </div>
+      </div>
+      <div id="detailTable"></div>
+      <div class="error hidden" id="detailError"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    loadUser();
+    bindLogout();
+
+    let rpt = { pipeline: null, opps: null, detail: null };
+
+    async function loadPipeline() {
+      clearError(document.getElementById("error"));
+      const table = document.getElementById("pipelineTable");
+      const chart = document.getElementById("pipelineChart");
+      setLoading(table, true); chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/crm/pipeline");
+        rpt.pipeline = report;
+        renderTable(table, report);
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("error"), e.message); }
+    }
+
+    async function loadOptions() {
+      try {
+        const stages = await API.get("/api/odoo/crm/stages");
+        setOptions(document.getElementById("stage"), stages.rows || [], "Toutes les étapes");
+      } catch (e) { /* ignore */ }
+      try {
+        const users = await API.get("/api/odoo/crm/users");
+        setOptions(document.getElementById("seller"), users.rows || [], "Tous les commerciaux");
+      } catch (e) { /* ignore */ }
+    }
+
+    async function loadOpps() {
+      clearError(document.getElementById("oppError"));
+      const table = document.getElementById("oppTable");
+      setLoading(table, true);
+      try {
+        const report = await API.get("/api/odoo/crm/opportunities" + buildQuery({
+          stage: document.getElementById("stage").value,
+          user: document.getElementById("seller").value,
+          limit: document.getElementById("limit").value
+        }));
+        rpt.opps = report;
+        document.getElementById("oppTitle").textContent = report.title;
+        renderTable(table, report, { onRowClick: function (row) { openDetail("/api/odoo/crm/opportunities/" + row.id); } });
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("oppError"), e.message); }
+    }
+
+    async function openDetail(path) {
+      const card = document.getElementById("detailCard");
+      const table = document.getElementById("detailTable");
+      clearError(document.getElementById("detailError"));
+      card.classList.remove("hidden");
+      setLoading(table, true);
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      try {
+        const report = await API.get(path);
+        rpt.detail = report;
+        document.getElementById("detailTitle").textContent = report.title || "Détail";
+        renderTable(table, report);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("detailError"), e.message); }
+    }
+
+    document.getElementById("loadPipeline").onclick = loadPipeline;
+    document.getElementById("loadOpps").onclick = loadOpps;
+    document.getElementById("detailClose").onclick = function () {
+      document.getElementById("detailCard").classList.add("hidden");
+      rpt.detail = null;
+    };
+    document.getElementById("detailExport").onclick = function () { if (rpt.detail) exportCsv(rpt.detail, "opportunite.csv"); };
+    document.getElementById("exportPipeline").onclick = function () { if (rpt.pipeline) exportCsv(rpt.pipeline, "pipeline-crm.csv"); };
+    document.getElementById("exportOpps").onclick = function () { if (rpt.opps) exportCsv(rpt.opps, "opportunites.csv"); };
+
+    loadOptions().then(loadOpps);
+    loadPipeline();
+  </script>
+</body>
+</html>

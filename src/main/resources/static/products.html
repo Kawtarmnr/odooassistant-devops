@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odoo Console - Produits / Stock</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Odoo<b>Console</b></div>
+    <nav class="pages">
+      <a href="/dashboard.html">Tableau de bord</a>
+      <a href="/sales.html">Rapports de vente</a>
+      <a href="/crm.html">CRM</a>
+      <a href="/products.html" class="active">Produits / Stock</a>
+    </nav>
+    <div class="compte"><span id="user"></span><button class="logout" id="logout">Déconnexion</button></div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h1 class="title" id="title">Produits / Stock</h1>
+      <p class="sub">Recherche par nom ou référence. Cliquez sur un produit pour le détail du stock.</p>
+      <div class="toolbar">
+        <div class="field"><label for="q">Recherche</label><input type="text" id="q" placeholder="Nom ou référence"></div>
+        <div class="field"><label for="limit">Limite</label>
+          <select id="limit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="load">Rechercher</button>
+        <button class="ghost" id="exportSearch">Export CSV</button>
+      </div>
+      <div id="table"></div>
+      <div class="error hidden" id="error"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="lowTitle">Alertes stock faible</h1>
+      <p class="sub">Produits stockables dont la quantité disponible est inférieure ou égale au seuil.</p>
+      <div class="tools">
+        <div class="field"><label for="threshold">Seuil</label><input type="number" id="threshold" value="5" min="0" step="1"></div>
+        <div class="field"><label for="lowLimit">Limite</label>
+          <select id="lowLimit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadLow">Charger</button>
+        <button class="ghost" id="exportLow">Export CSV</button>
+      </div>
+      <div id="lowTable"></div>
+      <div class="chart" id="lowChart"></div>
+      <div class="error hidden" id="lowError"></div>
+    </section>
+
+    <section class="card hidden" id="detailCard">
+      <div class="panel-head">
+        <h2 id="detailTitle">Détail</h2>
+        <div class="tools">
+          <button class="ghost" id="detailExport">Export CSV</button>
+          <button class="close" id="detailClose">Fermer</button>
+        </div>
+      </div>
+      <div id="detailTable"></div>
+      <div class="chart" id="detailChart"></div>
+      <div class="error hidden" id="detailError"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    loadUser();
+    bindLogout();
+
+    let rpt = { search: null, low: null, detail: null };
+
+    async function search() {
+      clearError(document.getElementById("error"));
+      const q = document.getElementById("q").value.trim();
+      if (!q) {
+        showError(document.getElementById("error"), "Saisissez un nom ou une référence.");
+        return;
+      }
+      const table = document.getElementById("table");
+      setLoading(table, true);
+      try {
+        const report = await API.get("/api/odoo/products/search" + buildQuery({
+          q: q, limit: document.getElementById("limit").value
+        }));
+        rpt.search = report;
+        document.getElementById("title").textContent = report.title;
+        renderTable(table, report, { onRowClick: function (row) { openDetail("/api/odoo/products/" + row.id + "/stock"); } });
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("error"), e.message); }
+    }
+
+    async function loadLow() {
+      clearError(document.getElementById("lowError"));
+      const table = document.getElementById("lowTable");
+      const chart = document.getElementById("lowChart");
+      setLoading(table, true); chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/products/low-stock" + buildQuery({
+          threshold: document.getElementById("threshold").value,
+          limit: document.getElementById("lowLimit").value
+        }));
+        rpt.low = report;
+        document.getElementById("lowTitle").textContent = report.title;
+        renderTable(table, report, { onRowClick: function (row) { openDetail("/api/odoo/products/" + row.id + "/stock"); } });
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("lowError"), e.message); }
+    }
+
+    async function openDetail(path) {
+      const card = document.getElementById("detailCard");
+      const table = document.getElementById("detailTable");
+      const chart = document.getElementById("detailChart");
+      clearError(document.getElementById("detailError"));
+      card.classList.remove("hidden");
+      setLoading(table, true); chart.innerHTML = "";
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      try {
+        const report = await API.get(path);
+        rpt.detail = report;
+        document.getElementById("detailTitle").textContent = report.title || "Détail";
+        renderTable(table, report);
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("detailError"), e.message); }
+    }
+
+    document.getElementById("load").onclick = search;
+    document.getElementById("loadLow").onclick = loadLow;
+    document.getElementById("q").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") search();
+    });
+    document.getElementById("detailClose").onclick = function () {
+      document.getElementById("detailCard").classList.add("hidden");
+      rpt.detail = null;
+    };
+    document.getElementById("detailExport").onclick = function () { if (rpt.detail) exportCsv(rpt.detail, "stock-produit.csv"); };
+    document.getElementById("exportSearch").onclick = function () { if (rpt.search) exportCsv(rpt.search, "produits.csv"); };
+    document.getElementById("exportLow").onclick = function () { if (rpt.low) exportCsv(rpt.low, "stock-faible.csv"); };
+
+    loadLow();
+  </script>
+</body>
+</html>

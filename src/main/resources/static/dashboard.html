@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odoo Console - Tableau de bord</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Odoo<b>Console</b></div>
+    <nav class="pages">
+      <a href="/dashboard.html" class="active">Tableau de bord</a>
+      <a href="/sales.html">Rapports de vente</a>
+      <a href="/crm.html">CRM</a>
+      <a href="/products.html">Produits / Stock</a>
+    </nav>
+    <div class="compte"><span id="user"></span><button class="logout" id="logout">Déconnexion</button></div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h1 class="title" id="pageTitle">Tableau de bord</h1>
+      <p class="sub">Indicateurs clés Odoo — lecture seule. Période par défaut : mois en cours.</p>
+      <div class="toolbar">
+        <div class="field">
+          <label for="period">Période</label>
+          <select id="period">
+            <option value="month" selected>Mois en cours</option>
+            <option value="week">Semaine en cours</option>
+            <option value="year">Année en cours</option>
+          </select>
+        </div>
+        <div class="field"><label for="from">Du (optionnel)</label><input type="date" id="from"></div>
+        <div class="field"><label for="to">Au (optionnel)</label><input type="date" id="to"></div>
+        <button class="act" id="load">Actualiser</button>
+        <button class="ghost" id="export">Export CSV</button>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="chart" id="chart"></div>
+      <div class="error hidden" id="error"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    loadUser();
+    bindLogout();
+
+    let lastReport = null;
+
+    function kpiClass(metric, value) {
+      if (String(metric).indexOf("Variation") === 0) {
+        const v = Number(value);
+        if (v > 0) return "value-up";
+        if (v < 0) return "value-down";
+      }
+      return "";
+    }
+
+    function kpiValue(metric, value) {
+      const m = String(metric);
+      if (m.indexOf("(%)") >= 0) return num(Number(value) || 0) + " %";
+      if (m === "Nb de commandes" || m === "Nouveaux clients" || m === "Opportunites ouvertes") {
+        return Math.round(Number(value) || 0).toLocaleString("fr-FR");
+      }
+      return num(Number(value) || 0);
+    }
+
+    function renderKpis(el, report) {
+      el.innerHTML = (report.rows || []).map(function (r) {
+        return '<div class="kpi"><div class="k">' + esc(r.metric) + '</div>' +
+          '<div class="v ' + kpiClass(r.metric, r.value) + '">' + esc(kpiValue(r.metric, r.value)) + '</div></div>';
+      }).join("");
+    }
+
+    async function loadDashboard() {
+      clearError(document.getElementById("error"));
+      const kpis = document.getElementById("kpis");
+      const chart = document.getElementById("chart");
+      setLoading(kpis, true);
+      chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/dashboard" + buildQuery({
+          period: document.getElementById("period").value,
+          from: document.getElementById("from").value,
+          to: document.getElementById("to").value
+        }));
+        lastReport = report;
+        document.getElementById("pageTitle").textContent = report.title || "Tableau de bord";
+        renderKpis(kpis, report);
+        renderChart(chart, report.chart);
+      } catch (e) {
+        kpis.innerHTML = "";
+        showError(document.getElementById("error"), e.message);
+      }
+    }
+
+    document.getElementById("load").onclick = loadDashboard;
+    document.getElementById("export").onclick = function () {
+      if (lastReport) exportCsv(lastReport, "tableau-de-bord.csv");
+    };
+    loadDashboard();
+  </script>
+</body>
+</html>

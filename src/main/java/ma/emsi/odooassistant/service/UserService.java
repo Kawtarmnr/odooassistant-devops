@@ -5,7 +5,6 @@ import ma.emsi.odooassistant.dto.PasswordChangeDTO;
 import ma.emsi.odooassistant.dto.ProfileDTO;
 import ma.emsi.odooassistant.dto.ProfileUpdateDTO;
 import ma.emsi.odooassistant.dto.RegisterRequestDTO;
-import ma.emsi.odooassistant.dto.ResetPasswordDTO;
 import ma.emsi.odooassistant.dto.TokenResponseDTO;
 import ma.emsi.odooassistant.dto.UserDTO;
 
@@ -20,6 +19,4 @@ public interface UserService {
     ProfileDTO updateProfile(String email, ProfileUpdateDTO request);
 
     void changePassword(String email, PasswordChangeDTO request);
-
-    void resetPassword(ResetPasswordDTO request);
 }

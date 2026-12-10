@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AssistantIA - Connexion</title>
+<title>Odoo Console - Connexion</title>
 <style>
   :root { --bleu:#1d4ed8; --cyan:#22d3ee; --violet:#8b5cf6; --nuit:#050d2e; }
   * { box-sizing: border-box; }
@@ -69,8 +69,6 @@
   .champ input.sans-icone { padding-left:20px; }
   .oeil { position:absolute; right:16px; top:50%; transform:translateY(-50%); background:none;
           border:0; cursor:pointer; padding:4px; }
-  .oublie { text-align:right; margin:-4px 0 18px; }
-  .oublie a { color:#1d4ed8; font-size:15px; cursor:pointer; text-decoration:none; }
   .btn { width:100%; height:58px; border:0; border-radius:16px; cursor:pointer; color:#fff;
          font-size:19px; font-weight:600; background:linear-gradient(90deg,#0b2a8a,#1d4ed8 55%,#22d3ee);
          box-shadow:0 8px 22px rgba(29,78,216,.4); display:flex; align-items:center; justify-content:center; gap:10px; }
@@ -80,24 +78,6 @@
   #msg { margin-top:14px; font-size:15px; min-height:20px; }
   .err { color:#c0392b; } .ok { color:#059669; }
   .secu { display:flex; align-items:center; gap:10px; color:#cfe0ff; font-size:15px; }
-
-  /* ---------- Modale mot de passe oublié ---------- */
-  .overlay { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center;
-             padding:20px; background:rgba(5,13,46,.72); backdrop-filter:blur(4px); }
-  .overlay.actif { display:flex; }
-  .modale { width:100%; max-width:430px; background:#f8faff; color:#0f1d4d; border-radius:28px;
-            padding:30px 32px; box-shadow:0 20px 60px rgba(0,0,0,.55); text-align:center; }
-  .modale h3 { margin:0 0 8px; font-size:24px; }
-  .modale p.aide { margin:0 0 20px; color:#26346b; font-size:15px; line-height:1.4; }
-  .modale p.aide b { color:#1d4ed8; }
-  .modale .champ { margin-bottom:14px; }
-  .modale .champ input { padding:0 18px; }
-  .modale .msg { min-height:18px; margin:2px 0 12px; font-size:14px; }
-  .modale .actions { display:flex; gap:12px; }
-  .modale .actions button { flex:1; width:auto; height:52px; border-radius:16px;
-                            font-size:16px; font-weight:600; cursor:pointer; }
-  .btn-annuler { border:1.5px solid #d4dcf2; background:#fff; color:#0f1d4d; }
-  .btn-annuler:hover { background:#eef2fc; }
 
   @media (max-width: 960px) {
     body { grid-template-columns:1fr; padding:24px 5vw; }
@@ -115,12 +95,12 @@
       <linearGradient id="g1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
       <path d="M4 52 L28 6 Q32 0 36 6 L60 52 L46 52 L32 22 L18 52 Z" fill="url(#g1)"/>
       <path d="M46 8 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#a5d8ff"/></svg>
-    <span class="nom">Assistant<b>IA</b></span>
+    <span class="nom">Odoo<b>Console</b></span>
     <span class="sep"></span><small>• ODOO 19</small>
   </div>
 
-  <h1>Vos données Odoo.<br><span>Une simple conversation.</span></h1>
-  <div class="sous"><i></i>Interrogez votre ERP en langage naturel.</div>
+  <h1>Vos données Odoo.<br><span>Une interface simple.</span></h1>
+  <div class="sous"><i></i>Consultez votre ERP en quelques clics.</div>
 
   <div class="scene">
     <div class="anneau a1"></div><div class="anneau a2"></div>
@@ -149,10 +129,10 @@
       <svg width="48" height="42" viewBox="0 0 64 56"><use href="#g1"/>
         <path d="M4 52 L28 6 Q32 0 36 6 L60 52 L46 52 L32 22 L18 52 Z" fill="url(#g1)"/>
         <path d="M46 8 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#3b82f6"/></svg>
-      <span class="nom">Assistant<b>IA</b></span>
+      <span class="nom">Odoo<b>Console</b></span>
     </div>
     <h2 id="titre">Bienvenue</h2>
-    <p class="d" id="desc">Connectez-vous pour accéder à votre assistant.</p>
+    <p class="d" id="desc">Connectez-vous pour accéder à Odoo.</p>
 
     <form id="form">
       <div class="champ" id="blocNom" style="display:none">
@@ -169,7 +149,6 @@
           <svg width="26" height="26" fill="none" stroke="#0f1d4d" stroke-width="1.8" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
       </div>
-      <div class="oublie" id="oublie"><a id="lienOublie">Mot de passe oublié ?</a></div>
       <button class="btn" type="submit"><span id="btnTxt">Se connecter</span> <span>→</span></button>
     </form>
 
@@ -183,110 +162,19 @@
   </div>
 </section>
 
-<!-- ============ MODALE MOT DE PASSE OUBLIÉ ============ -->
-<div class="overlay" id="modaleMdp">
-  <div class="modale">
-    <div id="etapeSaisie">
-      <h3>Mot de passe oublié</h3>
-      <p class="aide">Définissez un nouveau mot de passe pour<br><b id="emailCible"></b></p>
-      <div class="champ"><input id="nouveauMdp" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password"></div>
-      <div class="champ"><input id="confirmerMdp" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password"></div>
-      <div class="msg" id="modaleMsg"></div>
-      <div class="actions">
-        <button type="button" class="btn-annuler" id="annulerMdp">Annuler</button>
-        <button type="button" class="btn" id="validerMdp">Modifier</button>
-      </div>
-    </div>
-    <div id="etapeConfirm" style="display:none">
-      <h3>Confirmation</h3>
-      <p class="aide">Êtes-vous sûr de vouloir modifier votre mot de passe ?</p>
-      <div class="actions">
-        <button type="button" class="btn-annuler" id="nonMdp">Non, revenir</button>
-        <button type="button" class="btn" id="ouiMdp">Oui, modifier</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <script>
   const $ = id => document.getElementById(id);
   let inscription = false;
 
-  // Déjà connecté ? direction le chat
-  try { if (localStorage.getItem("token")) location.href = "/chat.html"; } catch (e) {}
+  // Déjà connecté ? direction le tableau de bord
+  try { if (localStorage.getItem("token")) location.href = "/dashboard.html"; } catch (e) {}
 
   $("oeil").onclick = () => { $("mdp").type = $("mdp").type === "password" ? "text" : "password"; };
-  // Mot de passe oublié — modale (version simple, sans email ni token)
-  let emailReset = "";
-  function modaleMsg(texte) {
-    $("modaleMsg").textContent = texte;
-    $("modaleMsg").className = texte ? "msg err" : "msg";
-  }
-  function ouvrirModale() {
-    $("nouveauMdp").value = "";
-    $("confirmerMdp").value = "";
-    $("emailCible").textContent = emailReset;
-    modaleMsg("");
-    $("etapeSaisie").style.display = "block";
-    $("etapeConfirm").style.display = "none";
-    $("modaleMdp").classList.add("actif");
-    $("nouveauMdp").focus();
-  }
-  function fermerModale() { $("modaleMdp").classList.remove("actif"); }
-
-  $("lienOublie").onclick = () => {
-    const email = $("email").value.trim();
-    if (!email) return afficher("Saisissez d'abord votre adresse e-mail.", false);
-    emailReset = email;
-    afficher("", true);
-    ouvrirModale();
-  };
-
-  $("modaleMdp").onclick = (e) => { if (e.target === $("modaleMdp")) fermerModale(); };
-  $("annulerMdp").onclick = fermerModale;
-
-  $("validerMdp").onclick = () => {
-    const mdp = $("nouveauMdp").value;
-    const confirmation = $("confirmerMdp").value;
-    if (mdp.length < 8) return modaleMsg("Le mot de passe doit contenir au moins 8 caractères.");
-    if (mdp !== confirmation) return modaleMsg("Les deux mots de passe ne correspondent pas.");
-    modaleMsg("");
-    $("etapeSaisie").style.display = "none";
-    $("etapeConfirm").style.display = "block";
-  };
-
-  $("nonMdp").onclick = () => {
-    $("etapeConfirm").style.display = "none";
-    $("etapeSaisie").style.display = "block";
-    $("nouveauMdp").focus();
-  };
-
-  $("ouiMdp").onclick = async () => {
-    const nouveauMotDePasse = $("nouveauMdp").value;
-    $("ouiMdp").disabled = true;
-    try {
-      const res = await fetch("/api/auth/reset-password", {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ email: emailReset, nouveauMotDePasse })
-      });
-      fermerModale();
-      if (res.ok) afficher("Mot de passe modifié, connectez-vous.", true);
-      else if (res.status === 404) afficher("Aucun compte associé à cet e-mail.", false);
-      else afficher("Mot de passe invalide (8 caractères minimum).", false);
-    } catch (err) {
-      fermerModale();
-      afficher("Serveur injoignable", false);
-    } finally {
-      $("ouiMdp").disabled = false;
-    }
-  };
-
   $("switch").onclick = () => {
     inscription = !inscription;
     $("blocNom").style.display = inscription ? "block" : "none";
-    $("oublie").style.display = inscription ? "none" : "block";
     $("titre").textContent = inscription ? "Créer un compte" : "Bienvenue";
-    $("desc").textContent = inscription ? "Inscrivez-vous pour utiliser l'assistant." : "Connectez-vous pour accéder à votre assistant.";
+    $("desc").textContent = inscription ? "Inscrivez-vous pour utiliser Odoo." : "Connectez-vous pour accéder à Odoo.";
     $("btnTxt").textContent = inscription ? "S'inscrire" : "Se connecter";
     $("basTxt").textContent = inscription ? "Déjà un compte ?" : "Pas encore de compte ?";
     $("switch").textContent = inscription ? "Se connecter" : "Créer un compte";
@@ -314,7 +202,7 @@
         if (!res.ok) return afficher("Identifiants incorrects", false);
         const data = await res.json();
         localStorage.setItem("token", data.token);
-        location.href = "/chat.html";
+        location.href = "/dashboard.html";
       }
     } catch (err) { afficher("Serveur injoignable", false); }
   };

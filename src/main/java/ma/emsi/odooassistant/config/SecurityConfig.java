@@ -24,8 +24,9 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                .requestMatchers("/", "/index.html", "/chat.html", "/favicon.ico",
-                        "/api/auth/**", "/api/auth/reset-password").permitAll()
+                .requestMatchers("/", "/index.html", "/dashboard.html", "/sales.html", "/crm.html",
+                        "/products.html", "/app.js", "/styles.css", "/favicon.ico",
+                        "/api/auth/**").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e.authenticationEntryPoint(
                 (req, res, ex) -> res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token invalide ou expiré")))

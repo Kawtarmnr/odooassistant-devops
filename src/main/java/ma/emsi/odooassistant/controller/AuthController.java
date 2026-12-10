@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import ma.emsi.odooassistant.dto.LoginRequestDTO;
 import ma.emsi.odooassistant.dto.RegisterRequestDTO;
-import ma.emsi.odooassistant.dto.ResetPasswordDTO;
 import ma.emsi.odooassistant.dto.TokenResponseDTO;
 import ma.emsi.odooassistant.dto.UserDTO;
 import ma.emsi.odooassistant.service.UserService;
@@ -37,10 +36,4 @@ public class AuthController {
         return ResponseEntity.ok(userService.login(request));
     }
 
-    // CU3 : mot de passe oublié (version simple, sans email ni token)
-    @PostMapping("/reset-password")
-    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordDTO request) {
-        userService.resetPassword(request);
-        return ResponseEntity.ok().build();
-    }
 }

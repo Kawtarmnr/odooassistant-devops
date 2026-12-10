@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Odoo Console - Rapports de vente</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Odoo<b>Console</b></div>
+    <nav class="pages">
+      <a href="/dashboard.html">Tableau de bord</a>
+      <a href="/sales.html" class="active">Rapports de vente</a>
+      <a href="/crm.html">CRM</a>
+      <a href="/products.html">Produits / Stock</a>
+    </nav>
+    <div class="compte"><span id="user"></span><button class="logout" id="logout">Déconnexion</button></div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h1 class="title" id="salesTitle">Rapport de ventes</h1>
+      <p class="sub">Chiffre d'affaires par période — commandes confirmées et terminées.</p>
+      <div class="toolbar">
+        <div class="field">
+          <label for="period">Granularité</label>
+          <select id="period">
+            <option value="week">Semaine</option>
+            <option value="month" selected>Mois</option>
+            <option value="year">Année</option>
+          </select>
+        </div>
+        <div class="field"><label for="from">Du</label><input type="date" id="from"></div>
+        <div class="field"><label for="to">Au</label><input type="date" id="to"></div>
+        <button class="act" id="loadAll">Tout charger</button>
+        <button class="ghost" id="exportSales">Export CSV</button>
+      </div>
+      <div id="salesTable"></div>
+      <div class="chart" id="salesChart"></div>
+      <div class="error hidden" id="error"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="topProductsTitle">Top produits</h1>
+      <p class="sub">Cliquez sur un produit pour voir son stock par emplacement.</p>
+      <div class="tools">
+        <div class="field"><label for="prodLimit">Limite</label>
+          <select id="prodLimit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadProducts">Charger</button>
+        <button class="ghost" id="exportProducts">Export CSV</button>
+      </div>
+      <div id="productsTable"></div>
+      <div class="error hidden" id="productsError"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="topCustomersTitle">Top clients</h1>
+      <p class="sub">Cliquez sur un client pour voir ses commandes.</p>
+      <div class="tools">
+        <div class="field"><label for="custLimit">Limite</label>
+          <select id="custLimit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadCustomers">Charger</button>
+        <button class="ghost" id="exportCustomers">Export CSV</button>
+      </div>
+      <div id="customersTable"></div>
+      <div class="error hidden" id="customersError"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="ordersTitle">Commandes récentes</h1>
+      <p class="sub">Cliquez sur une commande pour voir ses lignes.</p>
+      <div class="tools">
+        <div class="field"><label for="orderLimit">Limite</label>
+          <select id="orderLimit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadOrders">Charger</button>
+        <button class="ghost" id="exportOrders">Export CSV</button>
+      </div>
+      <div id="ordersTable"></div>
+      <div class="error hidden" id="ordersError"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="sellersTitle">Ventes par commercial</h1>
+      <div class="tools">
+        <div class="field"><label for="sellerLimit">Limite</label>
+          <select id="sellerLimit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadSellers">Charger</button>
+        <button class="ghost" id="exportSellers">Export CSV</button>
+      </div>
+      <div id="sellersTable"></div>
+      <div class="chart" id="sellersChart"></div>
+      <div class="error hidden" id="sellersError"></div>
+    </section>
+
+    <section class="card">
+      <h1 class="title" id="teamsTitle">Ventes par équipe</h1>
+      <div class="tools">
+        <div class="field"><label for="teamLimit">Limite</label>
+          <select id="teamLimit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
+        </div>
+        <button class="act" id="loadTeams">Charger</button>
+        <button class="ghost" id="exportTeams">Export CSV</button>
+      </div>
+      <div id="teamsTable"></div>
+      <div class="chart" id="teamsChart"></div>
+      <div class="error hidden" id="teamsError"></div>
+    </section>
+
+    <section class="card hidden" id="detailCard">
+      <div class="panel-head">
+        <h2 id="detailTitle">Détail</h2>
+        <div class="tools">
+          <button class="ghost" id="detailExport">Export CSV</button>
+          <button class="close" id="detailClose">Fermer</button>
+        </div>
+      </div>
+      <div id="detailTable"></div>
+      <div class="chart" id="detailChart"></div>
+      <div class="error hidden" id="detailError"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+  <script>
+    requireAuth();
+    loadUser();
+    bindLogout();
+
+    let rpt = { sales: null, products: null, customers: null, orders: null, sellers: null, teams: null, detail: null };
+
+    function range() {
+      return { from: document.getElementById("from").value, to: document.getElementById("to").value };
+    }
+    function limitOf(id) {
+      return document.getElementById(id).value;
+    }
+
+    async function loadSales() {
+      clearError(document.getElementById("error"));
+      const table = document.getElementById("salesTable");
+      const chart = document.getElementById("salesChart");
+      setLoading(table, true); chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/sales/report" + buildQuery({
+          period: document.getElementById("period").value, from: range().from, to: range().to
+        }));
+        rpt.sales = report;
+        document.getElementById("salesTitle").textContent = report.title;
+        renderTable(table, report);
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("error"), e.message); }
+    }
+
+    async function loadTopProducts() {
+      clearError(document.getElementById("productsError"));
+      const table = document.getElementById("productsTable");
+      setLoading(table, true);
+      try {
+        const report = await API.get("/api/odoo/sales/top-products" + buildQuery({
+          limit: limitOf("prodLimit"), from: range().from, to: range().to
+        }));
+        rpt.products = report;
+        document.getElementById("topProductsTitle").textContent = report.title;
+        renderTable(table, report, { onRowClick: function (row) { openDetail("/api/odoo/products/" + row.id + "/stock"); } });
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("productsError"), e.message); }
+    }
+
+    async function loadTopCustomers() {
+      clearError(document.getElementById("customersError"));
+      const table = document.getElementById("customersTable");
+      setLoading(table, true);
+      try {
+        const report = await API.get("/api/odoo/sales/top-customers" + buildQuery({
+          limit: limitOf("custLimit"), from: range().from, to: range().to
+        }));
+        rpt.customers = report;
+        document.getElementById("topCustomersTitle").textContent = report.title;
+        renderTable(table, report, { onRowClick: function (row) { openDetail("/api/odoo/sales/customers/" + row.id + "/orders?limit=20"); } });
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("customersError"), e.message); }
+    }
+
+    async function loadOrders() {
+      clearError(document.getElementById("ordersError"));
+      const table = document.getElementById("ordersTable");
+      setLoading(table, true);
+      try {
+        const report = await API.get("/api/odoo/sales/orders" + buildQuery({
+          limit: limitOf("orderLimit"), from: range().from, to: range().to
+        }));
+        rpt.orders = report;
+        document.getElementById("ordersTitle").textContent = report.title;
+        renderTable(table, report, { onRowClick: function (row) { openDetail("/api/odoo/sales/orders/" + row.id + "/lines"); } });
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("ordersError"), e.message); }
+    }
+
+    async function loadSellers() {
+      clearError(document.getElementById("sellersError"));
+      const table = document.getElementById("sellersTable");
+      const chart = document.getElementById("sellersChart");
+      setLoading(table, true); chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/sales/top-sellers" + buildQuery({
+          limit: limitOf("sellerLimit"), from: range().from, to: range().to
+        }));
+        rpt.sellers = report;
+        document.getElementById("sellersTitle").textContent = report.title;
+        renderTable(table, report);
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("sellersError"), e.message); }
+    }
+
+    async function loadTeams() {
+      clearError(document.getElementById("teamsError"));
+      const table = document.getElementById("teamsTable");
+      const chart = document.getElementById("teamsChart");
+      setLoading(table, true); chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/sales/by-team" + buildQuery({
+          limit: limitOf("teamLimit"), from: range().from, to: range().to
+        }));
+        rpt.teams = report;
+        document.getElementById("teamsTitle").textContent = report.title;
+        renderTable(table, report);
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("teamsError"), e.message); }
+    }
+
+    async function openDetail(path) {
+      const card = document.getElementById("detailCard");
+      const table = document.getElementById("detailTable");
+      const chart = document.getElementById("detailChart");
+      clearError(document.getElementById("detailError"));
+      card.classList.remove("hidden");
+      setLoading(table, true); chart.innerHTML = "";
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      try {
+        const report = await API.get(path);
+        rpt.detail = report;
+        document.getElementById("detailTitle").textContent = report.title || "Détail";
+        renderTable(table, report);
+        renderChart(chart, report.chart);
+      } catch (e) { table.innerHTML = ""; showError(document.getElementById("detailError"), e.message); }
+    }
+
+    function loadAll() {
+      loadSales(); loadTopProducts(); loadTopCustomers(); loadOrders(); loadSellers(); loadTeams();
+    }
+
+    document.getElementById("loadAll").onclick = loadAll;
+    document.getElementById("loadProducts").onclick = loadTopProducts;
+    document.getElementById("loadCustomers").onclick = loadTopCustomers;
+    document.getElementById("loadOrders").onclick = loadOrders;
+    document.getElementById("loadSellers").onclick = loadSellers;
+    document.getElementById("loadTeams").onclick = loadTeams;
+    document.getElementById("detailClose").onclick = function () {
+      document.getElementById("detailCard").classList.add("hidden");
+      rpt.detail = null;
+    };
+    document.getElementById("detailExport").onclick = function () {
+      if (rpt.detail) exportCsv(rpt.detail, "detail.csv");
+    };
+    document.getElementById("exportSales").onclick = function () { if (rpt.sales) exportCsv(rpt.sales, "rapport-ventes.csv"); };
+    document.getElementById("exportProducts").onclick = function () { if (rpt.products) exportCsv(rpt.products, "top-produits.csv"); };
+    document.getElementById("exportCustomers").onclick = function () { if (rpt.customers) exportCsv(rpt.customers, "top-clients.csv"); };
+    document.getElementById("exportOrders").onclick = function () { if (rpt.orders) exportCsv(rpt.orders, "commandes.csv"); };
+    document.getElementById("exportSellers").onclick = function () { if (rpt.sellers) exportCsv(rpt.sellers, "ventes-commerciaux.csv"); };
+    document.getElementById("exportTeams").onclick = function () { if (rpt.teams) exportCsv(rpt.teams, "ventes-equipes.csv"); };
+
+    loadAll();
+  </script>
+</body>
+</html>

@@ -14,7 +14,6 @@ import ma.emsi.odooassistant.dto.PasswordChangeDTO;
 import ma.emsi.odooassistant.dto.ProfileDTO;
 import ma.emsi.odooassistant.dto.ProfileUpdateDTO;
 import ma.emsi.odooassistant.dto.RegisterRequestDTO;
-import ma.emsi.odooassistant.dto.ResetPasswordDTO;
 import ma.emsi.odooassistant.dto.TokenResponseDTO;
 import ma.emsi.odooassistant.dto.UserDTO;
 import ma.emsi.odooassistant.entity.UserEntity;
@@ -89,21 +88,6 @@ public class UserServiceImpl implements UserService {
         if (!passwordEncoder.matches(request.ancienMotDePasse(), entity.getMotDePasseHash())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ancien mot de passe incorrect");
         }
-        entity.setMotDePasseHash(passwordEncoder.encode(request.nouveauMotDePasse()));
-        userRepository.save(entity);
-    }
-
-    @Override
-    @Transactional
-    public void resetPassword(ResetPasswordDTO request) {
-        // Version simple pour un projet de formation : le mot de passe est réinitialisé
-        // directement. En production, il faudrait générer un token à usage unique
-        // envoyé par email et le vérifier avant d'autoriser le changement.
-        if (request.nouveauMotDePasse() == null || request.nouveauMotDePasse().length() < 8) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Le mot de passe doit contenir au moins 8 caractères");
-        }
-        UserEntity entity = findUserByEmail(request.email());
         entity.setMotDePasseHash(passwordEncoder.encode(request.nouveauMotDePasse()));
         userRepository.save(entity);
     }

@@ -12,9 +12,9 @@
 	<artifactId>odooassistant</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>odooassistant</name>
-	<description>Assistant IA pour interroger Odoo en langage naturel</description>
+	<description>Interface web de consultation d'Odoo 19 en lecture seule</description>
 	<properties>
-		<java.version>25</java.version>
+		<java.version>21</java.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
 	</properties>
 
@@ -111,6 +111,14 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!-- Fiabilise Mockito (auto-attach) et limite le tas du fork (machines a memoire reduite) -->
+					<argLine>-Xms32m -Xmx256m -XX:+UseSerialGC -Djdk.attach.allowAttachSelf=true -XX:+EnableDynamicAgentLoading</argLine>
+				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
