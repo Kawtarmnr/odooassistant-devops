@@ -64,7 +64,8 @@ public class UserServiceImpl implements UserService {
         } catch (AuthenticationException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants incorrects");
         }
-        return new TokenResponseDTO(jwtService.generateToken(request.email()));
+        UserEntity entity = findUserByEmail(request.email());
+        return new TokenResponseDTO(jwtService.generateToken(entity.getEmail(), entity.getRole()));
     }
 
     @Override

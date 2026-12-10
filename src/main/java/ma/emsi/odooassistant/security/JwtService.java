@@ -12,6 +12,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import ma.emsi.odooassistant.entity.Role;
 
 @Service
 public class JwtService {
@@ -27,11 +28,11 @@ public class JwtService {
         return Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
     }
 
-    // Crée un token signé contenant l'email et une date d'expiration
-    public String generateToken(String email) {
+    public String generateToken(String email, Role role) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(email)
+                .claim("role", role.name())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMs))
                 .signWith(key())
@@ -40,6 +41,10 @@ public class JwtService {
 
     public String extractEmail(String token) {
         return parse(token).getSubject();
+    }
+
+    public Role extractRole(String token) {
+        return Role.valueOf(parse(token).get("role", String.class));
     }
 
     // Vrai si la signature est correcte ET le token non expiré

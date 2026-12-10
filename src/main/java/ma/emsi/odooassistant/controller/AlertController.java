@@ -8,14 +8,17 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import ma.emsi.odooassistant.dto.alert.AlertCountDto;
 import ma.emsi.odooassistant.dto.alert.AlertDto;
 import ma.emsi.odooassistant.dto.alert.AlertEvaluationDto;
 import ma.emsi.odooassistant.service.AlertService;
+import ma.emsi.odooassistant.security.AuthorizationRules;
 
 @RestController
 @RequestMapping("/api/alerts")
+@PreAuthorize(AuthorizationRules.ADMIN_OR_DIRECTION)
 public class AlertController {
 
     private final AlertService alertService;

@@ -24,7 +24,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
         return User.withUsername(u.getEmail())
                 .password(u.getMotDePasseHash())
-                .roles("USER")
+                .roles(u.getRole().name())
                 .build();
     }
 }
