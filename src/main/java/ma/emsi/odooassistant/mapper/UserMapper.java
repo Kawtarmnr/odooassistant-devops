@@ -7,12 +7,17 @@ import org.mapstruct.MappingTarget;
 import ma.emsi.odooassistant.dto.ProfileUpdateDTO;
 import ma.emsi.odooassistant.dto.RegisterRequestDTO;
 import ma.emsi.odooassistant.dto.UserDTO;
+import ma.emsi.odooassistant.dto.admin.AdminUserDTO;
 import ma.emsi.odooassistant.entity.UserEntity;
 
 @Mapper(componentModel = "spring")
 public interface UserMapper {
 
     UserDTO toDto(UserEntity entity);
+
+    AdminUserDTO toAdminDto(UserEntity entity);
+
+    java.util.List<AdminUserDTO> toAdminDtoList(java.util.List<UserEntity> entities);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "motDePasseHash", ignore = true)

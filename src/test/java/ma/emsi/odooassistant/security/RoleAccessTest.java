@@ -16,6 +16,7 @@ import ma.emsi.odooassistant.dto.report.ReportResponse;
 import ma.emsi.odooassistant.entity.Role;
 import ma.emsi.odooassistant.entity.UserEntity;
 import ma.emsi.odooassistant.repository.UserRepository;
+import ma.emsi.odooassistant.service.AdminUserService;
 import ma.emsi.odooassistant.service.OdooQueryService;
 
 @SpringBootTest
@@ -33,6 +34,9 @@ class RoleAccessTest {
 
     @MockitoBean
     private OdooQueryService odooQueryService;
+
+    @MockitoBean
+    private AdminUserService adminUserService;
 
     @BeforeEach
     void setUp() {
@@ -58,6 +62,16 @@ class RoleAccessTest {
         mockMvc.perform(get("/api/odoo/sales/top-sellers")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void commercialCannotAccessAdminEndpoints() throws Exception {
+        String token = createUser("commercial@example.com", Role.COMMERCIAL);
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("FORBIDDEN"));
     }
 
     private String createUser(String email, Role role) {
