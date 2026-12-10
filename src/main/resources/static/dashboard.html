@@ -40,6 +40,41 @@
       <div class="chart" id="chart"></div>
       <div class="error hidden" id="error"></div>
     </section>
+
+    <section class="card">
+      <h1 class="title">Comparaison de période</h1>
+      <p class="sub">Comparez un indicateur à la période précédente ou à l'année précédente.</p>
+      <div class="toolbar">
+        <div class="field">
+          <label for="cmpMetric">Indicateur</label>
+          <select id="cmpMetric">
+            <option value="sales" selected>Chiffre d'affaires</option>
+            <option value="orders">Commandes</option>
+            <option value="avg_basket">Panier moyen</option>
+            <option value="new_customers">Nouveaux clients</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cmpPeriod">Période</label>
+          <select id="cmpPeriod">
+            <option value="month" selected>Mois</option>
+            <option value="quarter">Trimestre</option>
+            <option value="year">Année</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cmpMode">Comparer à</label>
+          <select id="cmpMode">
+            <option value="previous" selected>Période précédente</option>
+            <option value="last_year">Année précédente</option>
+          </select>
+        </div>
+        <button class="act" id="cmpLoad">Comparer</button>
+      </div>
+      <div class="compare" id="cmpSummary"></div>
+      <div class="chart" id="cmpChart"></div>
+      <div class="error hidden" id="cmpError"></div>
+    </section>
   </main>
 
   <script src="/app.js"></script>
@@ -97,11 +132,57 @@
       }
     }
 
+    let cmpReport = null;
+
+    function cmpRow(report, metric) {
+      const row = (report.rows || []).find(function (r) { return r.metric === metric; });
+      return row ? row.value : null;
+    }
+
+    function renderCompare(el, report) {
+      const cur = cmpRow(report, "Periode courante");
+      const cmp = cmpRow(report, "Periode de comparaison");
+      const diff = cmpRow(report, "Difference");
+      const pct = cmpRow(report, "Difference (%)");
+      const trend = cmpRow(report, "Tendance");
+      const dir = trend === "hausse" ? "up" : (trend === "baisse" ? "down" : "flat");
+      const arrow = dir === "up" ? "\u25B2" : (dir === "down" ? "\u25BC" : "\u25AC");
+      function fmt(v) { return typeof v === "number" ? num(v) : esc(v == null ? "" : v); }
+      el.innerHTML =
+        '<div class="cmp-box"><div class="cmp-k">Période courante</div><div class="cmp-v">' + fmt(cur) + "</div></div>" +
+        '<div class="cmp-box"><div class="cmp-k">Comparaison</div><div class="cmp-v">' + fmt(cmp) + "</div></div>" +
+        '<div class="cmp-box"><div class="cmp-k">Différence</div><div class="cmp-v ' + dir + '">' + arrow + " " + fmt(diff) + "</div></div>" +
+        '<div class="cmp-box"><div class="cmp-k">Variation</div><div class="cmp-v ' + dir + '">' + arrow + " " + fmt(pct) + "</div></div>";
+    }
+
+    async function loadCompare() {
+      clearError(document.getElementById("cmpError"));
+      const summary = document.getElementById("cmpSummary");
+      const chart = document.getElementById("cmpChart");
+      setLoading(summary, true);
+      chart.innerHTML = "";
+      try {
+        const report = await API.get("/api/odoo/compare" + buildQuery({
+          metric: document.getElementById("cmpMetric").value,
+          period: document.getElementById("cmpPeriod").value,
+          mode: document.getElementById("cmpMode").value
+        }));
+        cmpReport = report;
+        renderCompare(summary, report);
+        renderChart(chart, report.chart);
+      } catch (e) {
+        summary.innerHTML = "";
+        showError(document.getElementById("cmpError"), e.message);
+      }
+    }
+
     document.getElementById("load").onclick = loadDashboard;
+    document.getElementById("cmpLoad").onclick = loadCompare;
     document.getElementById("export").onclick = function () {
       if (lastReport) exportCsv(lastReport, "tableau-de-bord.csv");
     };
     loadDashboard();
+    loadCompare();
   </script>
 </body>
 </html>

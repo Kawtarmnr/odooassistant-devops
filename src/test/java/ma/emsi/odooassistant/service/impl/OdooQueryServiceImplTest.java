@@ -111,6 +111,50 @@ class OdooQueryServiceImplTest {
     }
 
     @Test
+    void rejectsInvalidCompareParams() {
+        assertBadRequest(() -> service.compare("bogus", "month", "previous"));
+        assertBadRequest(() -> service.compare("sales", "week", "previous"));
+        assertBadRequest(() -> service.compare("sales", "month", "yesterday"));
+    }
+
+    @Test
+    void compareSalesComputesTrendAndChart() {
+        when(client.modelExists("sale.order")).thenReturn(true);
+
+        Map<String, Object> cur = new LinkedHashMap<>();
+        cur.put("date_order:month", "2026-12");
+        cur.put("amount_total", 2000.0);
+        cur.put("__count", 4);
+
+        Map<String, Object> cmp = new LinkedHashMap<>();
+        cmp.put("date_order:month", "2026-11");
+        cmp.put("amount_total", 1000.0);
+        cmp.put("__count", 2);
+
+        when(client.call(eq("sale.order"), eq("read_group"), any()))
+                .thenReturn(new ArrayList<>(List.of(cur)), new ArrayList<>(List.of(cmp)));
+
+        ReportResponse response = service.compare("sales", "month", "previous");
+
+        assertEquals(2000.0, rowValue(response, "Periode courante"));
+        assertEquals(1000.0, rowValue(response, "Periode de comparaison"));
+        assertEquals(1000.0, rowValue(response, "Difference"));
+        assertEquals("100.0 %", rowValue(response, "Difference (%)"));
+        assertEquals("hausse", rowValue(response, "Tendance"));
+        assertNotNull(response.chart());
+        assertEquals(2, response.chart().series().size());
+        assertEquals(1, response.chart().labels().size());
+    }
+
+    private static Object rowValue(ReportResponse report, String metric) {
+        return report.rows().stream()
+                .filter(r -> metric.equals(r.get("metric")))
+                .findFirst()
+                .map(r -> r.get("value"))
+                .orElse(null);
+    }
+
+    @Test
     void rejectsInvalidDaysForAtRisk() {
         assertBadRequest(() -> service.customersAtRisk(0, 20));
         assertBadRequest(() -> service.customersAtRisk(5000, 20));

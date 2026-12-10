@@ -168,6 +168,14 @@ button.close {
 .value-up { color: #15803d; font-weight: 700; }
 .value-down { color: #b91c1c; font-weight: 700; }
 
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 6px 0 4px; }
+.cmp-box { background: #eef3ff; border: 1px solid #dbe4f7; border-radius: 14px; padding: 14px; }
+.cmp-k { font-size: 13px; color: #42548c; }
+.cmp-v { font-size: 22px; font-weight: 700; color: var(--dark); }
+.cmp-v.up { color: #15803d; }
+.cmp-v.down { color: #b91c1c; }
+.cmp-v.flat { color: #42548c; }
+
 @media (max-width: 820px) {
   header.top { flex-wrap: wrap; }
   nav.pages { order: 3; width: 100%; }

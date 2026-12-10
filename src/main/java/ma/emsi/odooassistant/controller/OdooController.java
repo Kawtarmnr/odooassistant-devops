@@ -128,4 +128,11 @@ public class OdooController {
                                           @RequestParam(defaultValue = "20") int limit) {
         return odooQueryService.customersAtRisk(days, limit);
     }
+
+    @GetMapping("/compare")
+    public ReportResponse compare(@RequestParam(defaultValue = "sales") String metric,
+                                  @RequestParam(defaultValue = "month") String period,
+                                  @RequestParam(defaultValue = "previous") String mode) {
+        return odooQueryService.compare(metric, period, mode);
+    }
 }

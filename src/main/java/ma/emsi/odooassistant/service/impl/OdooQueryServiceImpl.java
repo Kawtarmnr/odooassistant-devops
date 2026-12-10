@@ -35,6 +35,10 @@ public class OdooQueryServiceImpl implements OdooQueryService {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final List<String> SALE_STATES = List.of("sale", "done");
     private static final Set<String> PERIODS = Set.of("week", "month", "year");
+    private static final Set<String> COMPARE_METRICS = Set.of("sales", "orders", "avg_basket", "new_customers");
+    private static final Set<String> COMPARE_PERIODS = Set.of("month", "quarter", "year");
+    private static final Set<String> COMPARE_MODES = Set.of("previous", "last_year");
+    private static final int COMPARE_GROUP_LIMIT = 100;
     private static final String NO_VALUE = "Non affecte";
 
     private final OdooJson2Client odooJson2Client;
@@ -759,6 +763,169 @@ public class OdooQueryServiceImpl implements OdooQueryService {
                         new ReportColumn("level", "Niveau", "string")),
                 rows,
                 barChart(rows, "client", "score", "Score de risque"));
+    }
+
+    @Override
+    public ReportResponse compare(String metric, String period, String mode) {
+        String m = (metric == null || metric.isBlank()) ? "sales" : metric;
+        String p = (period == null || period.isBlank()) ? "month" : period;
+        String md = (mode == null || mode.isBlank()) ? "previous" : mode;
+        if (!COMPARE_METRICS.contains(m)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "metric doit etre sales, orders, avg_basket ou new_customers.");
+        }
+        if (!COMPARE_PERIODS.contains(p)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "period doit etre month, quarter ou year.");
+        }
+        if (!COMPARE_MODES.contains(md)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "mode doit etre previous ou last_year.");
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate curStart;
+        switch (p) {
+            case "quarter" -> {
+                int firstMonth = ((today.getMonthValue() - 1) / 3) * 3 + 1;
+                curStart = LocalDate.of(today.getYear(), firstMonth, 1);
+            }
+            case "year" -> curStart = today.withDayOfYear(1);
+            default -> curStart = today.withDayOfMonth(1);
+        }
+        LocalDate curEnd = today;
+        LocalDate cmpStart;
+        LocalDate cmpEnd;
+        if ("last_year".equals(md)) {
+            cmpStart = curStart.minusYears(1);
+            cmpEnd = curEnd.minusYears(1);
+        } else {
+            cmpStart = switch (p) {
+                case "quarter" -> curStart.minusMonths(3);
+                case "year" -> curStart.minusYears(1);
+                default -> curStart.minusMonths(1);
+            };
+            cmpEnd = curStart.minusDays(1);
+        }
+
+        String gran = "month".equals(p) ? "day" : ("quarter".equals(p) ? "week" : "month");
+        String field = "new_customers".equals(m) ? "create_date" : "date_order";
+        String groupKey = field + ":" + gran;
+
+        List<Map<String, Object>> curGroups;
+        List<Map<String, Object>> cmpGroups;
+        if ("new_customers".equals(m)) {
+            curGroups = readGroup("res.partner", rangeDomain("create_date", curStart, curEnd),
+                    List.of("id:count"), List.of(groupKey), COMPARE_GROUP_LIMIT, "create_date asc");
+            cmpGroups = readGroup("res.partner", rangeDomain("create_date", cmpStart, cmpEnd),
+                    List.of("id:count"), List.of(groupKey), COMPARE_GROUP_LIMIT, "create_date asc");
+        } else {
+            requireModel("sale.order", "Ventes (sale)");
+            List<Object> curDomain = new ArrayList<>();
+            curDomain.add(List.<Object>of("state", "in", SALE_STATES));
+            curDomain.addAll(rangeDomain("date_order", curStart, curEnd));
+            List<Object> cmpDomain = new ArrayList<>();
+            cmpDomain.add(List.<Object>of("state", "in", SALE_STATES));
+            cmpDomain.addAll(rangeDomain("date_order", cmpStart, cmpEnd));
+            curGroups = readGroup("sale.order", curDomain,
+                    List.of("amount_total:sum"), List.of(groupKey), COMPARE_GROUP_LIMIT, "date_order asc");
+            cmpGroups = readGroup("sale.order", cmpDomain,
+                    List.of("amount_total:sum"), List.of(groupKey), COMPARE_GROUP_LIMIT, "date_order asc");
+        }
+
+        double[] curValues = bucketValues(curGroups, m);
+        double[] cmpValues = bucketValues(cmpGroups, m);
+        List<String> labels = new ArrayList<>();
+        List<Object> curData = new ArrayList<>();
+        List<Object> cmpData = new ArrayList<>();
+        for (int i = 0; i < curGroups.size(); i++) {
+            labels.add(String.valueOf(groupValue(curGroups.get(i), groupKey, field)));
+            curData.add(round2(curValues[i]));
+            cmpData.add(i < cmpValues.length ? round2(cmpValues[i]) : 0d);
+        }
+        ChartData chart = labels.isEmpty() ? null
+                : new ChartData("line", labels, List.of(
+                        new ChartSeries("Courante", curData),
+                        new ChartSeries("Comparaison", cmpData)));
+
+        double curTotal = round2(metricTotal(curGroups, m));
+        double cmpTotal = round2(metricTotal(cmpGroups, m));
+        double difference = round2(curTotal - cmpTotal);
+        double differencePct = cmpTotal != 0
+                ? round2((curTotal - cmpTotal) / cmpTotal * 100d)
+                : (curTotal > 0 ? 100d : 0d);
+        String trend = Math.abs(differencePct) < 1d ? "stable" : (difference > 0 ? "hausse" : "baisse");
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        rows.add(kpi("Periode courante", curTotal));
+        rows.add(kpi("Periode de comparaison", cmpTotal));
+        rows.add(kpi("Difference", difference));
+        rows.add(kpi("Difference (%)", differencePct + " %"));
+        rows.add(kpi("Tendance", trend));
+
+        return new ReportResponse(
+                "Comparaison - " + compareMetricLabel(m) + " (" + comparePeriodLabel(p)
+                        + ", " + compareModeLabel(md) + ")",
+                List.of(new ReportColumn("metric", "Indicateur", "string"),
+                        new ReportColumn("value", "Valeur", "string")),
+                rows,
+                chart);
+    }
+
+    private static List<Object> rangeDomain(String field, LocalDate start, LocalDate end) {
+        return List.of(
+                List.<Object>of(field, ">=", fmtStart(start)),
+                List.<Object>of(field, "<=", fmtEnd(end)));
+    }
+
+    private static double[] bucketValues(List<Map<String, Object>> groups, String metric) {
+        double[] values = new double[groups.size()];
+        for (int i = 0; i < groups.size(); i++) {
+            Map<String, Object> g = groups.get(i);
+            double sum = toDouble(g.get("amount_total"));
+            int count = toInt(g.get("__count"));
+            values[i] = switch (metric) {
+                case "orders", "new_customers" -> count;
+                case "avg_basket" -> count > 0 ? sum / count : 0d;
+                default -> sum;
+            };
+        }
+        return values;
+    }
+
+    private static double metricTotal(List<Map<String, Object>> groups, String metric) {
+        double sum = 0;
+        int count = 0;
+        for (Map<String, Object> g : groups) {
+            sum += toDouble(g.get("amount_total"));
+            count += toInt(g.get("__count"));
+        }
+        return switch (metric) {
+            case "orders", "new_customers" -> count;
+            case "avg_basket" -> count > 0 ? sum / count : 0d;
+            default -> sum;
+        };
+    }
+
+    private static String compareMetricLabel(String metric) {
+        return switch (metric) {
+            case "orders" -> "Commandes";
+            case "avg_basket" -> "Panier moyen";
+            case "new_customers" -> "Nouveaux clients";
+            default -> "Chiffre d'affaires";
+        };
+    }
+
+    private static String comparePeriodLabel(String period) {
+        return switch (period) {
+            case "quarter" -> "trimestre";
+            case "year" -> "annee";
+            default -> "mois";
+        };
+    }
+
+    private static String compareModeLabel(String mode) {
+        return "last_year".equals(mode) ? "annee precedente" : "periode precedente";
     }
 
     private void validateLimit(int limit) {

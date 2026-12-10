@@ -39,4 +39,6 @@ public interface OdooQueryService {
     ReportResponse productsSearch(String q, int limit);
 
     ReportResponse customersAtRisk(int days, int limit);
+
+    ReportResponse compare(String metric, String period, String mode);
 }
