@@ -18,6 +18,7 @@ import ma.emsi.odooassistant.dto.admin.UserRoleUpdateDTO;
 import ma.emsi.odooassistant.entity.Role;
 import ma.emsi.odooassistant.entity.UserEntity;
 import ma.emsi.odooassistant.mapper.UserMapper;
+import ma.emsi.odooassistant.odoo.OdooJson2Client;
 import ma.emsi.odooassistant.repository.UserRepository;
 
 class AdminUserServiceImplTest {
@@ -30,17 +31,18 @@ class AdminUserServiceImplTest {
     void setUp() {
         repository = mock(UserRepository.class);
         mapper = mock(UserMapper.class);
-        service = new AdminUserServiceImpl(repository, mapper);
+        var odooClient = mock(OdooJson2Client.class);
+        service = new AdminUserServiceImpl(repository, mapper, mock(org.springframework.security.crypto.password.PasswordEncoder.class), odooClient);
     }
 
     @Test
-    void lastAdminCannotRemoveOwnAdminRole() {
+    void lastAdminCannotBecomeRegularUser() {
         UserEntity admin = user(1L, "admin@example.com", Role.ADMIN);
         when(repository.findById(1L)).thenReturn(Optional.of(admin));
         when(repository.countByRole(Role.ADMIN)).thenReturn(1L);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.updateRole(1L, new UserRoleUpdateDTO(Role.DIRECTION),
+                () -> service.updateRole(1L, new UserRoleUpdateDTO(Role.COMMERCIAL),
                         "admin@example.com"));
 
         assertEquals(400, ex.getStatusCode().value());
@@ -53,9 +55,9 @@ class AdminUserServiceImplTest {
         when(repository.findById(2L)).thenReturn(Optional.of(commercial));
         when(repository.save(commercial)).thenReturn(commercial);
 
-        service.updateRole(2L, new UserRoleUpdateDTO(Role.DIRECTION), "admin@example.com");
+        service.updateRole(2L, new UserRoleUpdateDTO(Role.ADMIN), "admin@example.com");
 
-        assertEquals(Role.DIRECTION, commercial.getRole());
+        assertEquals(Role.ADMIN, commercial.getRole());
         verify(repository).save(commercial);
     }
 

@@ -44,7 +44,7 @@
     let odooUsers = [];
 
     function roleOptions(current) {
-      return ["ADMIN", "DIRECTION", "COMMERCIAL"].map(function (role) {
+      return ["ADMIN", "COMMERCIAL"].map(function (role) {
         return '<option value="' + role + '"' + (role === current ? " selected" : "") + ">" +
           role + "</option>";
       }).join("");

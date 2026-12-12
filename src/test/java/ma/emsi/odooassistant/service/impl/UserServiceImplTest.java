@@ -40,7 +40,7 @@ class UserServiceImplTest {
                 new UserDTO(1L, "Commercial", "commercial@example.com", Role.COMMERCIAL, null));
 
         UserDTO result = service.register(new RegisterRequestDTO(
-                "Commercial", "commercial@example.com", "password123"));
+                "Commercial", "commercial@example.com", "password123", "COMMERCIAL"));
 
         ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
         org.mockito.Mockito.verify(repository).save(captor.capture());

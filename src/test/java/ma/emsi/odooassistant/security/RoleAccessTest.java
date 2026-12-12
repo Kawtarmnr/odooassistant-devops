@@ -55,7 +55,7 @@ class RoleAccessTest {
 
     @Test
     void directionCanReadGlobalRankings() throws Exception {
-        String token = createUser("direction@example.com", Role.DIRECTION);
+        String token = createUser("direction@example.com", Role.ADMIN);
         org.mockito.Mockito.when(odooQueryService.topSellers(20, null, null))
                 .thenReturn(new ReportResponse("test", java.util.List.of(), java.util.List.of(), null));
 

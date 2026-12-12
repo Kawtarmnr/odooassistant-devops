@@ -123,7 +123,7 @@ public class OdooController {
     }
 
     @GetMapping("/crm/users")
-    @PreAuthorize(AuthorizationRules.ADMIN_OR_DIRECTION)
+    @PreAuthorize(AuthorizationRules.ADMIN)
     public ReportResponse crmUsers() {
         return odooQueryService.crmUsers();
     }
@@ -158,14 +158,14 @@ public class OdooController {
     }
 
     @GetMapping("/opportunities/dormant")
-    @PreAuthorize(AuthorizationRules.ADMIN_OR_DIRECTION)
+    @PreAuthorize(AuthorizationRules.ADMIN)
     public ReportResponse dormantOpportunities(@RequestParam(defaultValue = "30") int days,
                                                @RequestParam(defaultValue = "20") int limit) {
         return odooQueryService.dormantOpportunities(days, limit);
     }
 
     @GetMapping("/deliveries/late")
-    @PreAuthorize(AuthorizationRules.ADMIN_OR_DIRECTION)
+    @PreAuthorize(AuthorizationRules.ADMIN)
     public ReportResponse lateDeliveries(@RequestParam(defaultValue = "20") int limit) {
         return odooQueryService.lateDeliveries(limit);
     }

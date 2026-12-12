@@ -25,11 +25,11 @@ public interface UserMapper {
     @Mapping(target = "odooUserId", ignore = true)
     UserEntity toEntity(UserDTO dto);
 
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "motDePasseHash", ignore = true)
-    @Mapping(target = "role", ignore = true)
-    @Mapping(target = "odooUserId", ignore = true)
-    UserEntity toEntity(RegisterRequestDTO request);
+@Mapping(target = "id", ignore = true)
+@Mapping(target = "motDePasseHash", ignore = true)
+@Mapping(target = "odooUserId", ignore = true)
+@Mapping(target = "role", ignore = true)
+UserEntity toEntity(RegisterRequestDTO request);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "email", ignore = true)

@@ -38,7 +38,7 @@ class OdooQueryServiceImplTest {
     void setUp() {
         client = mock(OdooJson2Client.class);
         currentUserProvider = mock(CurrentUserProvider.class);
-        when(currentUserProvider.current()).thenReturn(new CurrentUser(1L, Role.DIRECTION, null));
+        when(currentUserProvider.current()).thenReturn(new CurrentUser(1L, Role.ADMIN, null));
         service = new OdooQueryServiceImpl(client, currentUserProvider);
     }
 

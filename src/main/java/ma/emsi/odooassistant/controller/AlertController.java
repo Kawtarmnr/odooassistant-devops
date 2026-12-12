@@ -18,7 +18,7 @@ import ma.emsi.odooassistant.security.AuthorizationRules;
 
 @RestController
 @RequestMapping("/api/alerts")
-@PreAuthorize(AuthorizationRules.ADMIN_OR_DIRECTION)
+@PreAuthorize(AuthorizationRules.ADMIN)
 public class AlertController {
 
     private final AlertService alertService;

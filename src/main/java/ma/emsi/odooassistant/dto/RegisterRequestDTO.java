@@ -7,5 +7,6 @@ import jakarta.validation.constraints.Size;
 public record RegisterRequestDTO(
         @NotBlank String nom,
         @Email @NotBlank String email,
-        @NotBlank @Size(min = 8) String motDePasse) {
+        @NotBlank @Size(min = 8) String motDePasse,
+        String role) {
 }
