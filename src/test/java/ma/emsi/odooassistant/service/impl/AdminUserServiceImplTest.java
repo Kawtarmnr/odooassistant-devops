@@ -61,6 +61,41 @@ class AdminUserServiceImplTest {
         verify(repository).save(commercial);
     }
 
+    @Test
+    void lastAdminCannotBeDeleted() {
+        UserEntity admin = user(1L, "admin@example.com", Role.ADMIN);
+        when(repository.findById(1L)).thenReturn(Optional.of(admin));
+        when(repository.countByRole(Role.ADMIN)).thenReturn(1L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.deleteUser(1L, "other-admin@example.com"));
+
+        assertEquals(400, ex.getStatusCode().value());
+        verify(repository, never()).deleteById(any());
+    }
+
+    @Test
+    void adminCannotDeleteSelf() {
+        UserEntity admin = user(1L, "admin@example.com", Role.ADMIN);
+        when(repository.findById(1L)).thenReturn(Optional.of(admin));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.deleteUser(1L, "admin@example.com"));
+
+        assertEquals(400, ex.getStatusCode().value());
+        verify(repository, never()).deleteById(any());
+    }
+
+    @Test
+    void adminCanDeleteAnotherUser() {
+        UserEntity commercial = user(2L, "commercial@example.com", Role.COMMERCIAL);
+        when(repository.findById(2L)).thenReturn(Optional.of(commercial));
+
+        service.deleteUser(2L, "admin@example.com");
+
+        verify(repository).deleteById(2L);
+    }
+
     private static UserEntity user(Long id, String email, Role role) {
         UserEntity entity = new UserEntity();
         entity.setId(id);

@@ -127,6 +127,9 @@ button.act {
   background: linear-gradient(90deg, #0b2a8a, #1d4ed8 55%, #22d3ee);
 }
 button.act:hover { filter: brightness(1.08); }
+button.act-danger {
+  background: linear-gradient(90deg, #991b1b, #dc2626);
+}
 
 button.ghost {
   border: 1.5px solid #c4d1ef;
@@ -187,10 +190,10 @@ button.close {
 .error { background: #fdecec; color: #c0392b; border: 1px solid #f6c6c6; padding: 12px 14px; border-radius: 10px; margin-top: 12px; }
 .hidden { display: none; }
 
-.admin-grid { display: grid; gap: 12px; }
+.admin-grid { display: grid; gap: 12px; clear: both; }
 .admin-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(150px, .7fr) minmax(180px, .8fr) auto;
+  grid-template-columns: minmax(180px, 1fr) minmax(150px, .7fr) minmax(180px, .8fr) auto auto;
   gap: 10px;
   align-items: center;
   padding: 12px;

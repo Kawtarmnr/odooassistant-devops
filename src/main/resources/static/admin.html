@@ -30,6 +30,7 @@
     <section class="card">
       <h1 class="title">Gestion des utilisateurs</h1>
       <p class="sub">Modifiez les rôles et liez chaque commercial à son utilisateur Odoo.</p>
+      <button class="act add-btn" style="margin-bottom: 1rem; float: right;">Ajouter utilisateur</button>
       <div class="admin-grid" id="users"></div>
       <div class="error hidden" id="error"></div>
       <div class="success hidden" id="success"></div>
@@ -66,13 +67,20 @@
           roleOptions(user.role) + "</select></div>" +
           '<div class="field"><label>Utilisateur Odoo</label><select data-odoo-user="' + user.id + '">' +
           odooOptions(user.odooUserId) + "</select></div>" +
-          '<button class="act" data-save="' + user.id + '">Enregistrer</button></div>';
+          '<button class="act" data-save="' + user.id + '">Enregistrer</button>' +
+          '<button class="act act-danger" data-delete="' + user.id + '">Supprimer</button>' +
+          '</div>';
       }).join("");
 
       document.querySelectorAll("[data-save]").forEach(function (button) {
         button.onclick = function () { saveUser(button.getAttribute("data-save")); };
       });
+      document.querySelectorAll("[data-delete]").forEach(function (button) {
+        button.onclick = function () { deleteUser(button.getAttribute("data-delete")); };
+      });
     }
+
+    document.querySelector(".add-btn").onclick = function () { addUser(); };
 
     async function saveUser(id) {
       const error = document.getElementById("error");
@@ -86,6 +94,47 @@
         await API.put("/api/admin/users/" + id + "/odoo-user",
           { odooUserId: odooValue ? Number(odooValue) : null });
         success.textContent = "Utilisateur mis à jour.";
+        success.classList.remove("hidden");
+        await loadUsers();
+      } catch (e) {
+        showError(error, e.message);
+      }
+    }
+
+    async function deleteUser(id) {
+      if (!confirm("Voulez-vous vraiment supprimer cet utilisateur ?")) return;
+      console.log("Tentative suppression user ID:", id);
+      const error = document.getElementById("error");
+      const success = document.getElementById("success");
+      clearError(error);
+      success.classList.add("hidden");
+      try {
+        await API.delete("/api/admin/users/" + id);
+        success.textContent = "Utilisateur supprimé.";
+        success.classList.remove("hidden");
+        await loadUsers();
+      } catch (e) {
+        console.error("Erreur suppression:", e);
+        showError(error, e.message);
+      }
+    }
+
+    async function addUser() {
+      const error = document.getElementById("error");
+      const success = document.getElementById("success");
+      clearError(error);
+      success.classList.add("hidden");
+      const nom = prompt("Nom de l'utilisateur :");
+      if (!nom) return;
+      const email = prompt("Email de l'utilisateur :");
+      if (!email) return;
+      const password = prompt("Mot de de passe (min 8 caractères) :");
+      if (!password) return;
+      const role = prompt("Rôle (ADMIN ou COMMERCIAL) :");
+      if (!role || !["ADMIN", "COMMERCIAL"].includes(role)) return;
+      try {
+        await API.post("/api/admin/users", { nom, email, motDePasse: password, role });
+        success.textContent = "Utilisateur créé.";
         success.classList.remove("hidden");
         await loadUsers();
       } catch (e) {

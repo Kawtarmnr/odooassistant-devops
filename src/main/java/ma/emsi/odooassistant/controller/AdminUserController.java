@@ -43,8 +43,8 @@ public class AdminUserController {
     }
 
     @DeleteMapping("/{id}")
-    public void deleteUser(@PathVariable Long id) {
-        adminUserService.deleteUser(id);
+    public void deleteUser(@PathVariable Long id, Authentication authentication) {
+        adminUserService.deleteUser(id, authentication != null ? authentication.getName() : null);
     }
 
     @PutMapping("/{id}/role")

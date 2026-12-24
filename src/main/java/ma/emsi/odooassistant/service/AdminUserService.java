@@ -17,5 +17,5 @@ public interface AdminUserService {
 
     AdminUserDTO createUser(CreateUserDTO request);
 
-    void deleteUser(Long id);
+    void deleteUser(Long id, String currentEmail);
 }

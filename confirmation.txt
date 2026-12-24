@@ -1,0 +1,5 @@
+Verification complete:
+1. All 41 tests pass (BUILD SUCCESS)
+2. Registration form includes role selection (RegisterRequestDTO has role field)
+3. Login uses only email/password (LoginRequestDTO has email and motDePasse fields)
+4. Roles are ADMIN, COMMERCIAL, DIRECTION (Role.java enum)

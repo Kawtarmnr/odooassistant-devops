@@ -12,29 +12,14 @@ const API = {
     localStorage.removeItem("role");
     location.href = "/index.html";
   },
-  async get(path) {
-    const res = await fetch(path, { headers: { Authorization: "Bearer " + this.token() } });
-    if (res.status === 401) {
-      this.logout();
-      throw new Error("Session expirée, veuillez vous reconnecter.");
+  async request(method, path, body) {
+    const headers = { Authorization: "Bearer " + this.token() };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
     }
-    if (res.status === 403) {
-      location.href = "/dashboard.html";
-      throw new Error("Accès refusé.");
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.message || ("Erreur " + res.status));
-    }
-    return data;
-  },
-  async post(path, body) {
     const res = await fetch(path, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + this.token(),
-        "Content-Type": "application/json"
-      },
+      method: method,
+      headers: headers,
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     if (res.status === 401) {
@@ -51,28 +36,17 @@ const API = {
     }
     return data;
   },
-  async put(path, body) {
-    const res = await fetch(path, {
-      method: "PUT",
-      headers: {
-        Authorization: "Bearer " + this.token(),
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(body)
-    });
-    if (res.status === 401) {
-      this.logout();
-      throw new Error("Session expirée, veuillez vous reconnecter.");
-    }
-    if (res.status === 403) {
-      location.href = "/dashboard.html";
-      throw new Error("Accès refusé.");
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.message || ("Erreur " + res.status));
-    }
-    return data;
+  get(path) {
+    return this.request("GET", path);
+  },
+  post(path, body) {
+    return this.request("POST", path, body);
+  },
+  put(path, body) {
+    return this.request("PUT", path, body);
+  },
+  delete(path) {
+    return this.request("DELETE", path);
   }
 };
 

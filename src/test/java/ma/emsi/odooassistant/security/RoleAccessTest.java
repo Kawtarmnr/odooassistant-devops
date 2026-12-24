@@ -1,5 +1,8 @@
 package ma.emsi.odooassistant.security;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -9,8 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 import ma.emsi.odooassistant.dto.report.ReportResponse;
 import ma.emsi.odooassistant.entity.Role;
@@ -72,6 +77,26 @@ class RoleAccessTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    }
+
+    @Test
+    void adminCanDeleteUserAndReceivesDetailedErrorOnBadRequest() throws Exception {
+        String token = createUser("admin@example.com", Role.ADMIN);
+
+        mockMvc.perform(delete("/api/admin/users/2")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        verify(adminUserService).deleteUser(2L, "admin@example.com");
+
+        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Impossible de supprimer le dernier administrateur."))
+                .when(adminUserService).deleteUser(1L, "admin@example.com");
+
+        mockMvc.perform(delete("/api/admin/users/1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Impossible de supprimer le dernier administrateur."));
     }
 
     private String createUser(String email, Role role) {

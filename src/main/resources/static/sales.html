@@ -138,6 +138,7 @@
     bindLogout();
 
     let rpt = { sales: null, products: null, customers: null, orders: null, sellers: null, teams: null, detail: null };
+    let currentRole = localStorage.getItem("role");
 
     function range() {
       return { from: document.getElementById("from").value, to: document.getElementById("to").value };
@@ -253,15 +254,15 @@
       } catch (e) { table.innerHTML = ""; showError(document.getElementById("detailError"), e.message); }
     }
 
-    function loadAll(role) {
+    function loadAll() {
       loadSales(); loadTopProducts(); loadTopCustomers(); loadOrders();
-      if (role !== "COMMERCIAL") {
+      if (currentRole && currentRole !== "COMMERCIAL") {
         loadSellers();
         loadTeams();
       }
     }
 
-    document.getElementById("loadAll").onclick = loadAll;
+    document.getElementById("loadAll").onclick = function () { loadAll(); };
     document.getElementById("loadProducts").onclick = loadTopProducts;
     document.getElementById("loadCustomers").onclick = loadTopCustomers;
     document.getElementById("loadOrders").onclick = loadOrders;
@@ -282,7 +283,8 @@
     document.getElementById("exportTeams").onclick = function () { if (rpt.teams) exportCsv(rpt.teams, "ventes-equipes.csv"); };
 
     loadUser().then(function (profile) {
-      loadAll(profile ? profile.role : localStorage.getItem("role"));
+      currentRole = profile ? profile.role : localStorage.getItem("role");
+      loadAll();
     });
   </script>
 </body>

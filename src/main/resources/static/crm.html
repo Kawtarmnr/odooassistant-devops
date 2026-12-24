@@ -43,7 +43,7 @@
       <p class="sub">Filtrez par étape et par commercial. Cliquez sur une ligne pour le détail.</p>
       <div class="toolbar">
         <div class="field"><label for="stage">Étape</label><select id="stage"></select></div>
-        <div class="field"><label for="seller">Commercial</label><select id="seller"></select></div>
+        <div class="field" data-role="admin"><label for="seller">Commercial</label><select id="seller"></select></div>
         <div class="field"><label for="limit">Limite</label>
           <select id="limit"><option>5</option><option>10</option><option selected>20</option><option>50</option></select>
         </div>
@@ -70,7 +70,6 @@
   <script src="/app.js"></script>
   <script>
     requireAuth();
-    loadUser();
     bindLogout();
 
     let rpt = { pipeline: null, opps: null, detail: null };
@@ -88,15 +87,17 @@
       } catch (e) { table.innerHTML = ""; showError(document.getElementById("error"), e.message); }
     }
 
-    async function loadOptions() {
+    async function loadOptions(role) {
       try {
         const stages = await API.get("/api/odoo/crm/stages");
         setOptions(document.getElementById("stage"), stages.rows || [], "Toutes les étapes");
       } catch (e) { /* ignore */ }
-      try {
-        const users = await API.get("/api/odoo/crm/users");
-        setOptions(document.getElementById("seller"), users.rows || [], "Tous les commerciaux");
-      } catch (e) { /* ignore */ }
+      if (role === "ADMIN") {
+        try {
+          const users = await API.get("/api/odoo/crm/users");
+          setOptions(document.getElementById("seller"), users.rows || [], "Tous les commerciaux");
+        } catch (e) { /* ignore */ }
+      }
     }
 
     async function loadOpps() {
@@ -140,8 +141,11 @@
     document.getElementById("exportPipeline").onclick = function () { if (rpt.pipeline) exportCsv(rpt.pipeline, "pipeline-crm.csv"); };
     document.getElementById("exportOpps").onclick = function () { if (rpt.opps) exportCsv(rpt.opps, "opportunites.csv"); };
 
-    loadOptions().then(loadOpps);
-    loadPipeline();
+    loadUser().then(function (profile) {
+      const role = profile ? profile.role : localStorage.getItem("role");
+      loadOptions(role).then(loadOpps);
+      loadPipeline();
+    });
   </script>
 </body>
 </html>

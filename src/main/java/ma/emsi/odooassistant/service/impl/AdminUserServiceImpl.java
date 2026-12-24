@@ -111,8 +111,13 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     @Transactional
-    public void deleteUser(Long id) {
-        if (find(id).getRole() == Role.ADMIN && repository.countByRole(Role.ADMIN) <= 1) {
+    public void deleteUser(Long id, String currentEmail) {
+        UserEntity entity = find(id);
+        if (currentEmail != null && entity.getEmail().equals(currentEmail)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Impossible de supprimer votre propre compte.");
+        }
+        if (entity.getRole() == Role.ADMIN && repository.countByRole(Role.ADMIN) <= 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Impossible de supprimer le dernier administrateur.");
         }
