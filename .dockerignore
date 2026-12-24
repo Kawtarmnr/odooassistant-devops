@@ -1,0 +1,5 @@
+target/
+.git/
+*.txt
+Claude outputs/
+.env
