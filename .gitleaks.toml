@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+# Clé JWT factice, utilisée uniquement par les tests (H2 en mémoire)
+[[allowlists]]
+description = "Secret de test"
+condition = "AND"
+paths = ['''src/test/resources/application\.properties''']
+regexes = ['''ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS0xMjM0NTY3ODkwMTIzNDU2Nzg5MA''']

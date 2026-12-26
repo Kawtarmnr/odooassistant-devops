@@ -1,0 +1,40 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environnement
+        required: true
+        type: choice
+        options: [dev, recette, prod]
+      revision:
+        description: Numéro de révision (0 = version précédente)
+        required: true
+        default: '0'
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: ${{ inputs.environment == 'prod' && 'production' || inputs.environment }}
+    concurrency: deploy-${{ inputs.environment }}
+    timeout-minutes: 5
+    steps:
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+      - name: Retour arrière
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+          NS: odooassistant-${{ inputs.environment }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          printf '%s' "$KUBE_CONFIG" | base64 -d > "$KUBECONFIG"
+          kubectl -n "$NS" rollout history deployment/app
+          kubectl -n "$NS" rollout undo deployment/app --to-revision="$REVISION"
+          kubectl -n "$NS" rollout status deployment/app --timeout=240s
+          kubectl -n "$NS" get deployment/app -o jsonpath='{.spec.template.spec.containers[0].image}'

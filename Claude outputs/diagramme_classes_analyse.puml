@@ -1,0 +1,69 @@
+@startuml
+title Diagramme de classes d'analyse - Odoo Assistant
+left to right direction
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+actor Commercial
+actor Administrateur
+Commercial <|-- Administrateur
+
+' Interfaces (boundary)
+class PageConnexion <<(B,#AED6F1) boundary>>
+class TableauDeBord <<(B,#AED6F1) boundary>>
+class PageRadar <<(B,#AED6F1) boundary>>
+class PageAdministration <<(B,#AED6F1) boundary>>
+
+' Controleurs (control)
+class GestionAuthentification <<(C,#F9E79F) control>>
+class GestionTableauDeBord <<(C,#F9E79F) control>>
+class GestionRadar <<(C,#F9E79F) control>>
+class GestionUtilisateurs <<(C,#F9E79F) control>>
+
+' Entites (entity)
+class Utilisateur <<(E,#ABEBC6) entity>> {
+  id
+  nom
+  email
+  motDePasse
+  role
+  odooUserId
+}
+
+enum Role {
+  ADMIN
+  COMMERCIAL
+}
+
+class Alerte <<(E,#ABEBC6) entity>> {
+  id
+  type
+  gravite
+  titre
+  message
+  valeur
+  dateCreation
+  acquittee
+}
+
+class Odoo <<(E,#ABEBC6) entity>>
+
+Commercial --> PageConnexion
+Commercial --> TableauDeBord
+Commercial --> PageRadar
+Administrateur --> PageAdministration
+
+PageConnexion --> GestionAuthentification
+TableauDeBord --> GestionTableauDeBord
+PageRadar --> GestionRadar
+PageAdministration --> GestionUtilisateurs
+
+GestionAuthentification --> Utilisateur
+GestionUtilisateurs --> Utilisateur
+GestionTableauDeBord --> Odoo
+GestionRadar --> Odoo
+GestionRadar --> Alerte
+
+Utilisateur --> Role
+@enduml

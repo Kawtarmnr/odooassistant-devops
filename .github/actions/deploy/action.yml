@@ -1,0 +1,21 @@
+name: Déployer sur Kubernetes
+description: Configure kubectl puis lance scripts/deploy.sh
+inputs:
+  environment: { description: "dev, recette ou prod", required: true }
+  image: { description: "Image à déployer (avec digest)", required: true }
+  kubeconfig: { description: "kubeconfig encodé en base64", required: true }
+runs:
+  using: composite
+  steps:
+    - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+    - shell: bash
+      env:
+        KUBE_CONFIG: ${{ inputs.kubeconfig }}
+        APP_IMAGE: ${{ inputs.image }}
+        TARGET: ${{ inputs.environment }}
+      run: |
+        umask 077
+        printf '%s' "$KUBE_CONFIG" | base64 -d > "$RUNNER_TEMP/kubeconfig"
+        export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+        trap 'rm -f "$KUBECONFIG"' EXIT
+        bash scripts/deploy.sh "$TARGET"
