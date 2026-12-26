@@ -15,6 +15,7 @@
 	<description>Interface web de consultation d'Odoo 19 en lecture seule</description>
 	<properties>
 		<java.version>21</java.version>
+		<tomcat.version>11.0.29</tomcat.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<jacoco.version>0.8.15</jacoco.version>
 		<!-- Vide par défaut ; renseigné par JaCoCo pour mesurer la couverture -->
