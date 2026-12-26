@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: Secret
+metadata: { name: odoo, namespace: odoo }
+stringData:
+  POSTGRES_PASSWORD: "{{ postgres_password }}"
+  ADMIN_PASSWORD: "{{ odoo_password }}"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: postgres, namespace: odoo }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: filestore, namespace: odoo }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres, namespace: odoo }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - { name: POSTGRES_USER, value: odoo }
+            - { name: POSTGRES_DB, value: postgres }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: odoo, key: POSTGRES_PASSWORD } }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+      volumes: [{ name: data, persistentVolumeClaim: { claimName: postgres } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: odoo }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: odoo-init, namespace: odoo }
+spec:
+  backoffLimit: 6
+  template:
+    metadata: { labels: { app: odoo-init } }
+    spec:
+      restartPolicy: OnFailure
+      securityContext: { fsGroup: 101 }
+      containers:
+        - name: init
+          image: odoo:19
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              /entrypoint.sh odoo -d odoo_pfa -i sale_management,crm,stock --stop-after-init
+              echo "env.ref('base.user_admin').password = '$ADMIN_PASSWORD'; env.cr.commit()" \
+                | /entrypoint.sh odoo shell -d odoo_pfa --no-http
+          env:
+            - { name: HOST, value: postgres }
+            - { name: USER, value: odoo }
+            - name: PASSWORD
+              valueFrom: { secretKeyRef: { name: odoo, key: POSTGRES_PASSWORD } }
+            - name: ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: odoo, key: ADMIN_PASSWORD } }
+          volumeMounts: [{ name: filestore, mountPath: /var/lib/odoo }]
+      volumes: [{ name: filestore, persistentVolumeClaim: { claimName: filestore } }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: odoo, namespace: odoo }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: odoo } }
+  template:
+    metadata: { labels: { app: odoo } }
+    spec:
+      securityContext: { fsGroup: 101 }
+      containers:
+        - name: odoo
+          image: odoo:19
+          args: ["odoo", "-d", "odoo_pfa", "--db-filter=^odoo_pfa$", "--proxy-mode"]
+          env:
+            - { name: HOST, value: postgres }
+            - { name: USER, value: odoo }
+            - name: PASSWORD
+              valueFrom: { secretKeyRef: { name: odoo, key: POSTGRES_PASSWORD } }
+            - name: ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: odoo, key: ADMIN_PASSWORD } }
+          ports: [{ containerPort: 8069 }]
+          readinessProbe:
+            httpGet: { path: /web/health, port: 8069 }
+            initialDelaySeconds: 20
+          volumeMounts: [{ name: filestore, mountPath: /var/lib/odoo }]
+      volumes: [{ name: filestore, persistentVolumeClaim: { claimName: filestore } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: odoo, namespace: odoo }
+spec:
+  selector: { app: odoo }
+  ports: [{ port: 8069 }]
