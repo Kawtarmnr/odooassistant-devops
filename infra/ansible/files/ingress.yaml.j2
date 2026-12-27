@@ -1,0 +1,47 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: {{ contact_email }}
+    privateKeySecretRef: { name: letsencrypt-compte }
+    solvers:
+      - http01:
+          ingress: { ingressClassName: traefik }
+{% for ns, host, svc, port in [
+  ('odooassistant-dev', 'dev', 'app', 80),
+  ('odooassistant-recette', 'recette', 'app', 80),
+  ('odooassistant-prod', 'app', 'app', 80),
+  ('odoo', 'odoo', 'odoo', 8069),
+  ('monitoring', 'grafana', 'monitoring-grafana', 80)] %}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ ns }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ host }}-tls
+  namespace: {{ ns }}
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: ["{{ host }}.{{ domain }}"]
+      secretName: {{ host }}-tls
+  rules:
+    - host: {{ host }}.{{ domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ svc }}
+                port: { number: {{ port }} }
+{% endfor %}

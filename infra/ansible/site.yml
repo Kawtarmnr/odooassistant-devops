@@ -1,0 +1,127 @@
+# IaC-03 : configuration idempotente de l'hôte (K3s, Odoo, TLS, monitoring, logs)
+- name: Configurer le serveur
+  hosts: all
+  become: true
+  vars:
+    domain: "{{ public_ip | replace('.', '-') }}.sslip.io"
+    contact_email: amanarnekawtar@gmail.com
+    smtp_password: "{{ lookup('env', 'SMTP_APP_PASSWORD') | replace(' ', '') }}"
+    k3s_version: v1.37.4+k3s1
+    cert_manager_version: v1.22.0
+    prom_stack_version: 96.11.0
+    kubectl: /usr/local/bin/k3s kubectl
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Installer K3s
+      ansible.builtin.shell: >
+        curl -sfL https://get.k3s.io |
+        INSTALL_K3S_VERSION='{{ k3s_version }}' sh -s - --tls-san {{ public_ip }}
+      args: { creates: /usr/local/bin/k3s }
+
+    - name: Installer Helm
+      ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args: { creates: /usr/local/bin/helm }
+
+    - name: Attendre que le nœud soit prêt
+      ansible.builtin.command: "{{ kubectl }} wait --for=condition=Ready node --all --timeout=30s"
+      register: node
+      retries: 20
+      delay: 10
+      until: node.rc == 0
+      changed_when: false
+
+    - name: Attendre Traefik
+      ansible.builtin.command: "{{ kubectl }} -n kube-system rollout status deployment/traefik --timeout=30s"
+      register: traefik
+      retries: 20
+      delay: 10
+      until: traefik.rc == 0
+      changed_when: false
+
+    - name: Dossier des manifestes
+      ansible.builtin.file: { path: /opt/devops, state: directory, mode: "0700" }
+
+    - name: Générer les mots de passe (une seule fois)
+      ansible.builtin.shell: "umask 077; openssl rand -hex 12 > /opt/devops/{{ item }}.pass"
+      args: { creates: "/opt/devops/{{ item }}.pass" }
+      loop: [odoo, postgres, grafana]
+
+    - name: Lire les mots de passe
+      ansible.builtin.slurp: { src: "/opt/devops/{{ item }}.pass" }
+      loop: [odoo, postgres, grafana]
+      register: passwords
+      no_log: true
+
+    - ansible.builtin.set_fact:
+        odoo_password: "{{ passwords.results[0].content | b64decode | trim }}"
+        postgres_password: "{{ passwords.results[1].content | b64decode | trim }}"
+        grafana_password: "{{ passwords.results[2].content | b64decode | trim }}"
+      no_log: true
+
+    - name: Copier les manifestes
+      ansible.builtin.copy: { src: "files/{{ item }}", dest: "/opt/devops/{{ item }}", mode: "0600" }
+      loop: [logs.yaml, alerts.yaml, dashboard.yaml]
+
+    - name: Générer les manifestes paramétrés
+      ansible.builtin.template: { src: "files/{{ item }}.j2", dest: "/opt/devops/{{ item }}", mode: "0600" }
+      loop: [odoo.yaml, ingress.yaml, monitoring-values.yaml]
+      no_log: true
+
+    - name: Installer cert-manager
+      ansible.builtin.command: >
+        {{ kubectl }} apply -f
+        https://github.com/cert-manager/cert-manager/releases/download/{{ cert_manager_version }}/cert-manager.yaml
+      register: cm
+      changed_when: "'created' in cm.stdout or 'configured' in cm.stdout"
+
+    - name: Attendre cert-manager
+      ansible.builtin.command: "{{ kubectl }} -n cert-manager rollout status deployment/cert-manager-webhook --timeout=60s"
+      register: hook
+      retries: 10
+      delay: 10
+      until: hook.rc == 0
+      changed_when: false
+
+    - name: Certificats et accès HTTPS
+      ansible.builtin.command: "{{ kubectl }} apply -f /opt/devops/ingress.yaml"
+      register: ing
+      retries: 10
+      delay: 10
+      until: ing.rc == 0
+      changed_when: "'created' in ing.stdout or 'configured' in ing.stdout"
+
+    - name: Déployer Odoo (base, modules, mot de passe administrateur)
+      ansible.builtin.command: "{{ kubectl }} apply -f /opt/devops/odoo.yaml"
+      register: odoo
+      changed_when: "'created' in odoo.stdout or 'configured' in odoo.stdout"
+
+    - name: Attendre l'initialisation d'Odoo (jusqu'à 15 minutes)
+      ansible.builtin.command: "{{ kubectl }} -n odoo wait --for=condition=complete job/odoo-init --timeout=900s"
+      changed_when: false
+
+    - name: Dépôt Helm Prometheus
+      ansible.builtin.command: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
+      changed_when: false
+
+    - name: Prometheus, Grafana et Alertmanager
+      ansible.builtin.command: >
+        helm upgrade --install monitoring prometheus-community/kube-prometheus-stack
+        --version {{ prom_stack_version }} -n monitoring --create-namespace
+        -f /opt/devops/monitoring-values.yaml --wait --timeout 10m
+      changed_when: false
+
+    - name: Logs (Loki, Alloy), alertes et tableau de bord
+      ansible.builtin.command: "{{ kubectl }} apply -f /opt/devops/{{ item }}"
+      loop: [logs.yaml, alerts.yaml, dashboard.yaml]
+      register: obs
+      changed_when: "'created' in obs.stdout or 'configured' in obs.stdout"
+
+    - name: Adresses et accès
+      ansible.builtin.debug:
+        msg:
+          - "Développement : https://dev.{{ domain }}"
+          - "Recette       : https://recette.{{ domain }}"
+          - "Production    : https://app.{{ domain }}"
+          - "Odoo          : https://odoo.{{ domain }}  (admin / {{ odoo_password }})"
+          - "Grafana       : https://grafana.{{ domain }}  (admin / {{ grafana_password }})"

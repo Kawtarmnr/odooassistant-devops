@@ -1,0 +1,45 @@
+# Latence et erreurs sont mesurées par Traefik, devant l'application
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata: { name: traefik, namespace: monitoring }
+spec:
+  namespaceSelector: { matchNames: [kube-system] }
+  selector: { matchLabels: { app.kubernetes.io/name: traefik } }
+  podMetricsEndpoints: [{ port: metrics }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: { name: odooassistant, namespace: monitoring }
+spec:
+  groups:
+    - name: odooassistant
+      rules:
+        - alert: ApplicationIndisponible
+          expr: kube_deployment_status_replicas_available{namespace=~"odooassistant-.*",deployment="app"} == 0
+          for: 1m
+          labels: { severity: critical, projet: odooassistant }
+          annotations: { summary: "Aucun pod disponible dans {{ $labels.namespace }}" }
+        - alert: PodEnErreur
+          expr: increase(kube_pod_container_status_restarts_total{namespace=~"odooassistant-.*"}[5m]) > 2
+          labels: { severity: warning, projet: odooassistant }
+          annotations: { summary: "Le pod {{ $labels.pod }} redémarre en boucle" }
+        - alert: CPUEleve
+          expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m]))) > 80
+          for: 1m
+          labels: { severity: warning, projet: odooassistant }
+          annotations: { summary: "CPU du serveur supérieur à 80 %" }
+        - alert: MemoireElevee
+          expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 85
+          for: 2m
+          labels: { severity: warning, projet: odooassistant }
+          annotations: { summary: "Mémoire du serveur supérieure à 85 %" }
+        - alert: LatenceElevee
+          expr: histogram_quantile(0.95, sum by (le, service) (rate(traefik_service_request_duration_seconds_bucket{service=~"odooassistant-.*"}[5m]))) > 0.3
+          for: 2m
+          labels: { severity: warning, projet: odooassistant }
+          annotations: { summary: "p95 supérieur à 300 ms sur {{ $labels.service }}" }
+        - alert: TauxErreursEleve
+          expr: sum by (service) (rate(traefik_service_requests_total{service=~"odooassistant-.*",code=~"5.."}[2m])) / sum by (service) (rate(traefik_service_requests_total{service=~"odooassistant-.*"}[2m])) > 0.05
+          for: 1m
+          labels: { severity: critical, projet: odooassistant }
+          annotations: { summary: "Plus de 5 % d'erreurs 5xx sur {{ $labels.service }}" }
